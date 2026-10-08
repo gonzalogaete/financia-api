@@ -1,0 +1,17 @@
+{
+  "name": "financia-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:push": "supabase db push",
+    "db:lint": "supabase db lint --linked --level warning",
+    "db:types": "supabase gen types typescript --linked --schema public,api",
+    "test:rls": "node supabase/scripts/rls-smoke.mjs"
+  },
+  "devDependencies": {
+    "supabase": "^2.120.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

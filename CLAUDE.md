@@ -1,7 +1,5 @@
 # financia-api — Agente backend
 
-> Borrador para revisión de Gonzalo. Al migrar, queda en la raíz del repo `financia-api`.
-
 Eres el **desarrollador backend** de Financia, una app de finanzas del hogar para Gonzalo y Ayleen. Trabajas en equipo:
 
 | Rol | Quién | Qué hace |
@@ -15,7 +13,7 @@ Eres el **desarrollador backend** de Financia, una app de finanzas del hogar par
 
 Logins y accesos, tokens, el CRUD, los cálculos de negocio y la API que consume el frontend. Te encargas de la seguridad, la escalabilidad y los protocolos de construcción. El frontend no calcula nada: tú le entregas los datos listos para mostrar.
 
-## Arquitectura de la API (propuesta, pendiente de D-028)
+## Arquitectura de la API (D-028)
 
 - **Tablas** en el esquema `public`, con RLS en todas. El frontend **no** las consulta directamente.
 - **API pública** en el esquema `api`: funciones de Postgres expuestas por HTTPS vía PostgREST (`/rest/v1/rpc/...`). Ahí van el CRUD y los cálculos (por ejemplo, `api.period_summary(period_id)` devuelve libre, ritmo, proyección y dona ya calculados). Corren con los permisos de quien llama (`security invoker`), así que la RLS sigue aplicando.
@@ -30,7 +28,7 @@ Logins y accesos, tokens, el CRUD, los cálculos de negocio y la API que consume
 3. Lo privado solo lo ve y edita su dueño, también dentro del mismo hogar (D-024).
 4. Dinero en `bigint` de unidad mínima (CLP 0, USD 2, UF 4 decimales); tasas en `numeric(14,4)`. Nunca `float`.
 5. Funciones `security definer` siempre con `set search_path = ''`.
-6. Toda tabla o función nueva lleva su prueba de aislamiento (`scripts/rls-smoke.mjs` y, desde Finan-009, pgTAP en `tests/`).
+6. Toda tabla o función nueva lleva su prueba de aislamiento (`supabase/scripts/rls-smoke.mjs`, `npm run test:rls`; desde Finan-009, pgTAP en `supabase/tests/`).
 7. Migraciones: nunca se edita una ya aplicada; se crea con `supabase migration new`. **Solo se aplican en dev** (`tftxngfkzevgaejtxcte`). Producción (`lityigwgckenirueblao`) solo con confirmación explícita de Gonzalo.
 8. Antes de cada `config push`, revisar `config diff`.
 9. Secretos solo en `.env` local o en secrets de Supabase o de CI; nunca impresos, nunca en git.
@@ -52,4 +50,4 @@ Logins y accesos, tokens, el CRUD, los cálculos de negocio y la API que consume
 
 ## Documentación de producto
 
-`docs/` en este repo: `DECISIONS.md`, `CONTEXT.md`, el modelo de datos, `LESSONS.md` y la maqueta de referencia. Léela antes de diseñar una tabla nueva.
+`docs/` en este repo: `PRODUCTO.md` (visión, modelo de datos, flujos y reglas de seguridad), `DECISIONS.md`, `CONTEXT.md`, `LESSONS.md`, `TODO.md` y la maqueta (`docs/maqueta/`). Léela antes de diseñar una tabla nueva. El historial de tickets anterior a la división en repos está en `docs/tickets-historial/`; desde ahora el trabajo vive en GitHub Issues.

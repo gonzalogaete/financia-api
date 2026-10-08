@@ -1,8 +1,21 @@
-# Supabase
-.branches
-.temp
+# Configuración local de Claude Code
+.claude/settings.local.json
 
-# dotenvx
-.env.keys
-.env.local
-.env.*.local
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Dependencias
+node_modules/
+
+# Supabase CLI
+supabase/.temp/
+supabase/.branches/
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json

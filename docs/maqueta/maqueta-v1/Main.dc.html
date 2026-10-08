@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Financia · Inicio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#5B3FD9}a:hover{color:#432CB0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1500px; box-sizing: border-box; background: #F4F2FA; font-family: 'Manrope', system-ui, sans-serif; color: #1B1530; display: flex; flex-direction: column; overflow: hidden; font-variant-numeric: tabular-nums">
+
+  <div style="display: flex; flex-direction: column; gap: 18px; padding: 24px 20px 24px 20px; flex-grow: 1">
+
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 13px; font-weight: 600; color: #5E5873">Nuestro hogar</div>
+        <h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.5px">Octubre</h1>
+        <div style="font-size: 13px; color: #5E5873">1 – 31 oct · día 7 de 31</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <div style="display: flex">
+          <div style="width: 36px; height: 36px; border-radius: 18px; background: #FFE8D6; color: #8A3D06; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; border: 2px solid #F4F2FA">G</div>
+          <div style="width: 36px; height: 36px; border-radius: 18px; background: #DAF3E6; color: #17603C; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; border: 2px solid #F4F2FA; margin-left: -10px">A</div>
+        </div>
+        <button aria-label="Notificaciones" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: #FFFFFF; color: #1B1530; display: flex; align-items: center; justify-content: center; cursor: pointer">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"></path><path d="M10 19a2 2 0 0 0 4 0"></path></svg>
+        </button>
+      </div>
+    </div>
+
+    <div style="background: {{accent}}; color: #FFFFFF; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 13px; font-weight: 600; opacity: 0.85">Libre para el día a día</div>
+        <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 44px; font-weight: 700; letter-spacing: -1px; line-height: 1">$573.410</div>
+        <div style="font-size: 13px; opacity: 0.85">de $870.000 que quedan después de lo obligatorio y el ahorro</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600">
+          <span>Usado $296.590</span>
+          <span>34%</span>
+        </div>
+        <div style="position: relative; height: 12px; border-radius: 6px; background: rgba(255,255,255,0.22)">
+          <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 34.1%; border-radius: 6px; background: #FFFFFF"></div>
+          <div style="position: absolute; left: 32.8%; top: -4px; width: 3px; height: 20px; border-radius: 2px; background: #FFD66B"></div>
+        </div>
+        <div style="display: flex; gap: 6px; align-items: center; font-size: 12px; opacity: 0.9">
+          <div style="width: 10px; height: 3px; border-radius: 2px; background: #FFD66B"></div>
+          <span>Esperado al día 7: 33%, según el ritmo de cada sobre</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="background: #FFFFFF; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 800">¿Dónde está el sueldo?</h2>
+        <div style="font-size: 13px; font-weight: 700; color: #5E5873">$3.250.000</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 16px">
+        <div style="position: relative; width: 138px; height: 138px; flex-shrink: 0; border-radius: 69px; background: {{donut}}">
+          <div style="position: absolute; left: 22px; top: 22px; width: 94px; height: 94px; border-radius: 47px; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center">
+            <div style="font-size: 11px; font-weight: 700; color: #17603C">Libre</div>
+            <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; font-weight: 700">18%</div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 7px; flex-grow: 1; min-width: 0">
+          <sc-for list="{{slices}}" as="s" hint-placeholder-count="6">
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 12px">
+              <span style="width: 10px; height: 10px; flex-shrink: 0; border-radius: 3px; background: {{s.color}}"></span>
+              <span style="flex-grow: 1; color: #4A4560; font-weight: {{s.weight}}">{{s.label}}</span>
+              <span style="font-weight: 800">{{s.amount}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <div style="background: #FFFFFF; border-radius: 22px; padding: 16px; display: flex; gap: 14px; align-items: flex-start">
+      <div style="width: 44px; height: 44px; flex-shrink: 0; border-radius: 14px; background: #FFF1D9; color: #9A5B00; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="font-weight: 700; font-size: 15px">Proyección: te pasarías $44.400</div>
+        <div style="font-size: 13px; line-height: 1.45; color: #5E5873">Comida fuera y Ocio van sobre su ritmo. Supermercado gastó fuerte al inicio, pero eso calza con su perfil.</div>
+        <a href="Escritorio.dc.html" style="font-size: 13px; font-weight: 700; text-decoration: none; padding-top: 4px">Ver proyección</a>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <div style="background: #FFFFFF; border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 700">UF $41.114,54</div>
+      <div style="background: #FFFFFF; border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 700">USD $967,79</div>
+      <div style="border-radius: 999px; padding: 7px 4px; font-size: 12px; color: #5E5873">CMF · 07 oct 2026</div>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: baseline; padding-top: 4px">
+      <h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 700">Día a día</h2>
+      <a href="Presupuesto.dc.html" style="font-size: 13px; font-weight: 700; text-decoration: none">Editar</a>
+    </div>
+
+    <div style="background: #FFFFFF; border-radius: 22px; padding: 6px 16px; display: flex; flex-direction: column">
+      <sc-for list="{{envelopes}}" as="e" hint-placeholder-count="5">
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-bottom: 1px solid {{e.sep}}">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <div style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 13px; background: {{e.tint}}; color: {{e.ink}}; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px">{{e.initial}}</div>
+            <div style="display: flex; flex-direction: column; flex-grow: 1; gap: 2px; min-width: 0">
+              <div style="font-weight: 700; font-size: 15px">{{e.name}}</div>
+              <div style="font-size: 12px; color: {{e.statusInk}}; font-weight: {{e.statusWeight}}">{{e.status}}</div>
+            </div>
+            <div style="font-size: 13px; font-weight: 700; text-align: right">{{e.spent}}<div style="font-weight: 500; color: #5E5873">de {{e.budget}}</div></div>
+          </div>
+          <div style="position: relative; height: 8px; border-radius: 4px; background: #EEEBF5">
+            <div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{e.w}}; border-radius: 4px; background: {{e.color}}"></div>
+            <sc-if value="{{e.hasMarker}}" hint-placeholder-val="{{ true }}">
+              <div style="position: absolute; left: {{e.mk}}; top: -3px; width: 2px; height: 14px; background: #1B1530; opacity: 0.55"></div>
+            </sc-if>
+          </div>
+          <div style="font-size: 11px; color: #5E5873">Ritmo: {{e.profile}}</div>
+        </div>
+      </sc-for>
+    </div>
+
+    <h2 style="margin: 0; padding-top: 4px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 20px; font-weight: 700">Obligatorios</h2>
+    <div style="background: #FFFFFF; border-radius: 22px; padding: 6px 16px; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EEEBF5">
+        <div style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 13px; background: #ECEAF2; color: #4A4560; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"></path><path d="M5.5 10v9.5h13V10"></path><path d="M10 19.5v-5h4v5"></path></svg>
+        </div>
+        <div style="flex-grow: 1; font-weight: 700; font-size: 15px">Dividendo</div>
+        <div style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #1F7A4D">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+          Pagado $650.000
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #EEEBF5">
+        <div style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 13px; background: #ECEAF2; color: #4A4560; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3z"></path></svg>
+        </div>
+        <div style="display: flex; flex-direction: column; flex-grow: 1; gap: 2px">
+          <div style="font-weight: 700; font-size: 15px">Cuentas básicas</div>
+          <div style="font-size: 12px; color: #5E5873">Faltan agua y gas · $115.800 apartados</div>
+        </div>
+        <div style="font-size: 13px; font-weight: 700; text-align: right">$64.200<div style="font-weight: 500; color: #5E5873">de $180.000</div></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0">
+        <div style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 13px; background: #ECEAF2; color: #4A4560; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="m10 9 5 3-5 3V9z"></path></svg>
+        </div>
+        <div style="display: flex; flex-direction: column; flex-grow: 1; gap: 2px">
+          <div style="font-weight: 700; font-size: 15px">Suscripciones</div>
+          <div style="font-size: 12px; color: #B42318; font-weight: 700">Excedido $3.990 · sale del libre</div>
+        </div>
+        <div style="font-size: 13px; font-weight: 700; text-align: right">$38.990<div style="font-weight: 500; color: #5E5873">de $35.000</div></div>
+      </div>
+    </div>
+
+    <div style="background: #FFFFFF; border-radius: 22px; padding: 16px; display: flex; align-items: center; gap: 12px; border: 1px dashed #CFC8E3">
+      <div style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 13px; background: #FFE8D6; color: #8A3D06; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+      </div>
+      <div style="display: flex; flex-direction: column; flex-grow: 1; gap: 2px">
+        <div style="font-weight: 700; font-size: 15px">Mi sobre personal</div>
+        <div style="font-size: 12px; color: #5E5873">Privado · solo tú lo ves</div>
+      </div>
+      <div style="font-size: 13px; font-weight: 700; text-align: right">$31.500<div style="font-weight: 500; color: #5E5873">de $93.900</div></div>
+    </div>
+  </div>
+
+  <nav aria-label="Navegación principal" style="background: #FFFFFF; border-top: 1px solid #EEEBF5; padding: 10px 14px 26px 14px; display: flex; justify-content: space-between; align-items: center">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 60px; min-height: 44px; text-decoration: none; color: {{accent}}; font-size: 11px; font-weight: 800">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"></path><path d="M5.5 10v9.5h13V10"></path></svg>
+      Inicio
+    </a>
+    <a href="Movimientos.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 60px; min-height: 44px; text-decoration: none; color: #5E5873; font-size: 11px; font-weight: 700">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"></path><path d="M4 6h.01M4 12h.01M4 18h.01"></path></svg>
+      Movimientos
+    </a>
+    <a href="AgregarGasto.dc.html" aria-label="Agregar gasto" style="width: 58px; height: 58px; border-radius: 20px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: -26px">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </a>
+    <a href="Presupuesto.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 60px; min-height: 44px; text-decoration: none; color: #5E5873; font-size: 11px; font-weight: 700">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"></rect><path d="M3 10h18"></path><path d="M15.5 14.5h2"></path></svg>
+      Presupuesto
+    </a>
+    <a href="Metas.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 60px; min-height: 44px; text-decoration: none; color: #5E5873; font-size: 11px; font-weight: 700">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="4"></circle><circle cx="12" cy="12" r="0.8"></circle></svg>
+      Metas
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5B3FD9","options":["#5B3FD9","#1F6F8B","#C2410C","#0F766E"]},"$preview":{"width":390,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#5B3FD9';
+    const fmt = (v) => '$' + Math.round(v).toLocaleString('es-CL');
+    const total = 3250000;
+    const parts = [
+      ['Obligatorio pagado', 749200, '#4A4560', '600'],
+      ['Obligatorio por pagar', 115800, '#B9B4CC', '600'],
+      ['Ahorro y metas', 1350000, accent, '600'],
+      ['Personales', 165000, '#E8762C', '600'],
+      ['Gastado día a día', 296590, '#D63A73', '600'],
+      ['Libre', 573410, '#5CC48E', '800']
+    ];
+    let acc = 0;
+    const stops = parts.map(([, v, c]) => {
+      const from = (acc / total * 100).toFixed(2);
+      acc += v;
+      const to = (acc / total * 100).toFixed(2);
+      return c + ' ' + from + '% ' + to + '%';
+    });
+    const slices = parts.map(([label, v, color, weight]) => ({ label, amount: fmt(v), color, weight }));
+
+    const day = 7, days = 31, t = day / days;
+    const profiles = {
+      linear: { label: 'parejo durante el mes', expected: () => t },
+      front: { label: 'fuerte al inicio (40% el día de pago)', expected: () => 0.4 + 0.6 * ((day - 3) / (days - 3)) },
+      eventual: { label: 'eventual · no se proyecta', expected: () => null }
+    };
+    const defs = [
+      ['Supermercado', 'S', '#FFE8D6', '#8A3D06', 178300, 420000, 'front'],
+      ['Comida fuera', 'C', '#FFE1EA', '#8F1C48', 41500, 120000, 'linear'],
+      ['Ocio', 'O', '#FFF1C2', '#6B4C00', 31000, 100000, 'linear'],
+      ['Transporte', 'T', '#E0E9FF', '#1D3A99', 29800, 140000, 'linear'],
+      ['Salud', 'S', '#DAF3E6', '#17603C', 12000, 90000, 'eventual']
+    ];
+    const envelopes = defs.map(([name, initial, tint, ink, spent, budget, p], i) => {
+      const r = spent / budget;
+      const exp = profiles[p].expected();
+      let state = 'ok';
+      if (r > 1) state = 'over';
+      else if (exp !== null && r > exp + 0.03) state = 'warn';
+      const color = state === 'over' ? '#B42318' : state === 'warn' ? '#E8890C' : accent;
+      const left = fmt(budget - spent);
+      const status = state === 'over' ? 'Excedido en ' + fmt(spent - budget)
+        : state === 'warn' ? 'Quedan ' + left + ' · sobre su ritmo'
+        : 'Quedan ' + left + (exp === null ? '' : ' · en ritmo');
+      return {
+        name, initial, tint, ink, spent: fmt(spent), budget: fmt(budget), color, status,
+        statusInk: state === 'warn' ? '#9A5B00' : state === 'over' ? '#B42318' : '#5E5873',
+        statusWeight: state === 'ok' ? '500' : '700',
+        w: (Math.min(r, 1) * 100).toFixed(1) + '%',
+        hasMarker: exp !== null, mk: ((exp || 0) * 100).toFixed(1) + '%',
+        profile: profiles[p].label,
+        sep: i === defs.length - 1 ? 'transparent' : '#EEEBF5'
+      };
+    });
+    return { accent, donut: 'conic-gradient(' + stops.join(', ') + ')', slices, envelopes };
+  }
+}
+</script>
+</body>
+</html>
