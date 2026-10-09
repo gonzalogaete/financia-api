@@ -2,13 +2,15 @@
 // Crea 2 usuarios temporales, prueba la API como cada uno y limpia todo al final.
 //
 // Uso (PowerShell, sin dejar las keys en el historial; ojo: la secret key requiere --reveal):
-//   $k = npx --prefix app supabase projects api-keys --project-ref <ref> --reveal -o json | ConvertFrom-Json
+//   $k = npx supabase projects api-keys --project-ref <ref> --reveal -o json | ConvertFrom-Json
 //   $env:SUPABASE_URL='https://<ref>.supabase.co'
 //   $env:SUPABASE_PUBLISHABLE_KEY=($k | ? type -eq 'publishable')[0].api_key
 //   $env:SUPABASE_SECRET_KEY=($k | ? type -eq 'secret')[0].api_key
 //   node supabase/scripts/rls-smoke.mjs
 // Se complementa con pgTAP en Finan-009; se mantiene como verificación end-to-end vía la API.
-// Cubre: hogares y miembros (Finan-008) y el núcleo del presupuesto (Finan-013).
+// Cubre: hogares y miembros (Finan-008), el núcleo del presupuesto (Finan-013) y la API pública
+// del esquema api (issue #1: me, my_households, create_household, login solo Google) y los
+// espacios Personal y Hogar (issue #3, D-030) y las cuentas por espacio (issue #5).
 
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
 if (!url || !pub || !secret) {
@@ -26,10 +28,12 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++
 }
 
-async function api(path, { method = 'GET', key = pub, token, body, prefer } = {}) {
+// profile: esquema de PostgREST al que va la petición (por ejemplo 'api'); por defecto, public.
+async function api(path, { method = 'GET', key = pub, token, body, prefer, profile } = {}) {
   const headers = { apikey: key, 'Content-Type': 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
   if (prefer) headers.Prefer = prefer
+  if (profile) headers[method === 'GET' ? 'Accept-Profile' : 'Content-Profile'] = profile
   const res = await fetch(`${url}${path}`, { method, headers, body: body && JSON.stringify(body) })
   const text = await res.text()
   let data
@@ -55,13 +59,44 @@ async function createUser(label) {
   })
   if (created.status >= 300) throw new Error(`No se pudo crear usuario ${label}: ${created.status}`)
   users.push(created.data.id)
+  const token = await signIn(label, email, password)
+  // Su espacio Personal (lo crea el registro) también se limpia al final.
+  const me = await rpc('me', { token })
+  if (me.data?.[0]?.personal_space_id) households.push(me.data[0].personal_space_id)
+  return { id: created.data.id, email, token }
+}
+
+// Con el proveedor de correo desactivado (D-027) el login con contraseña se rechaza; en ese caso
+// la sesión se obtiene con un enlace generado por el Admin API (sin enviar correos).
+async function signIn(label, email, password) {
   const session = await api('/auth/v1/token?grant_type=password', {
     method: 'POST',
     body: { email, password },
   })
-  if (session.status >= 300) throw new Error(`No se pudo iniciar sesión ${label}: ${session.status}`)
-  return { id: created.data.id, token: session.data.access_token }
+  if (session.status < 300) return session.data.access_token
+  if (session.data?.error_code !== 'email_provider_disabled') {
+    throw new Error(`No se pudo iniciar sesión ${label}: ${session.status}`)
+  }
+  const link = await api('/auth/v1/admin/generate_link', {
+    method: 'POST',
+    key: secret,
+    body: { type: 'magiclink', email },
+  })
+  const tokenHash = link.data?.hashed_token ?? link.data?.properties?.hashed_token
+  if (link.status >= 300 || !tokenHash) {
+    throw new Error(`No se pudo generar el enlace de ${label}: ${link.status}`)
+  }
+  const verified = await api('/auth/v1/verify', {
+    method: 'POST',
+    body: { type: 'magiclink', token_hash: tokenHash },
+  })
+  if (verified.status >= 300 || !verified.data?.access_token) {
+    throw new Error(`No se pudo verificar el enlace de ${label}: ${verified.status} ${verified.data?.error_code ?? ''}`)
+  }
+  return verified.data.access_token
 }
+
+const rpc = (fn, opts = {}) => api(`/rest/v1/rpc/${fn}`, { method: 'POST', profile: 'api', body: {}, ...opts })
 
 try {
   const a = await createUser('a')
@@ -70,30 +105,148 @@ try {
   const profA = await api(`/rest/v1/profiles?select=id,display_name&id=eq.${a.id}`, { token: a.token })
   check('trigger crea el perfil al registrarse', profA.data?.[0]?.display_name === 'Smoke a')
 
-  const ha = await api('/rest/v1/rpc/create_household', {
-    method: 'POST',
-    token: a.token,
-    body: { p_name: 'Hogar A' },
-  })
-  const hb = await api('/rest/v1/rpc/create_household', {
+  // ── API pública (issue #1) ──────────────────────────────────────────────────
+  const meA = await rpc('me', { token: a.token })
+  check(
+    'api.me() devuelve al usuario A (perfil y correo del JWT)',
+    meA.status === 200 &&
+      meA.data?.length === 1 &&
+      meA.data[0].id === a.id &&
+      meA.data[0].email === a.email &&
+      meA.data[0].display_name === 'Smoke a',
+    JSON.stringify(meA.data),
+  )
+
+  // ── Espacios Personal y Hogar (issue #3, D-030) ─────────────────────────────
+  const meB = await rpc('me', { token: b.token })
+  const pA = meA.data?.[0]?.personal_space_id
+  const pB = meB.data?.[0]?.personal_space_id
+
+  const spacesA0 = await rpc('my_spaces', { token: a.token })
+  check(
+    'usuario nuevo: exactamente 1 espacio, el Personal (owner, 1 miembro), y api.me() lo apunta',
+    spacesA0.status === 200 &&
+      spacesA0.data?.length === 1 &&
+      spacesA0.data[0].id === pA &&
+      spacesA0.data[0].kind === 'personal' &&
+      spacesA0.data[0].name === 'Personal' &&
+      spacesA0.data[0].role === 'owner' &&
+      spacesA0.data[0].member_count === 1,
+    JSON.stringify(spacesA0.data),
+  )
+  check('A y B tienen espacios personales distintos', Boolean(pA && pB) && pA !== pB)
+
+  const myA0 = await rpc('my_households', { token: a.token })
+  check('sin hogar, api.my_households() está vacío (no incluye el Personal)', myA0.status === 200 && myA0.data?.length === 0)
+
+  const groupsPA = await api(`/rest/v1/category_groups?select=kind&household_id=eq.${pA}`, { token: a.token })
+  check(
+    'el espacio personal nace con 3 grupos (sin grupo personal)',
+    groupsPA.data?.length === 3 && groupsPA.data.every((g) => g.kind !== 'personal'),
+    JSON.stringify(groupsPA.data),
+  )
+
+  const joinPA = await api('/rest/v1/household_members', {
     method: 'POST',
     token: b.token,
-    body: { p_name: 'Hogar B' },
+    body: { household_id: pA, user_id: b.id, role: 'member' },
   })
-  check('create_household funciona para A y B', ha.status === 200 && hb.status === 200)
-  households.push(ha.data?.id, hb.data?.id)
+  check('B no puede unirse al espacio personal de A', joinPA.status >= 400)
+  const joinPAsecret = await api('/rest/v1/household_members', {
+    method: 'POST',
+    key: secret,
+    body: { household_id: pA, user_id: b.id, role: 'member' },
+  })
+  check(
+    'ni con la secret key se agrega un segundo miembro a un espacio personal (23514)',
+    joinPAsecret.status >= 400 && joinPAsecret.data?.code === '23514',
+    `${joinPAsecret.status} ${JSON.stringify(joinPAsecret.data)}`,
+  )
+
+  const accPB = await api('/rest/v1/accounts', {
+    method: 'POST',
+    token: b.token,
+    body: { household_id: pB, owner_id: b.id, bank: 'BancoEstado', type: 'debit', name: 'CuentaRUT' },
+    prefer: 'return=representation',
+  })
+  check('B crea una cuenta en su espacio personal', accPB.status === 201, JSON.stringify(accPB.data))
+  for (const table of ['households', 'accounts', 'category_groups', 'categories']) {
+    const col = table === 'households' ? 'id' : 'household_id'
+    const r = await api(`/rest/v1/${table}?select=${col}&${col}=eq.${pB}`, { token: a.token })
+    check(`A no lee ${table} del espacio personal de B`, Array.isArray(r.data) && r.data.length === 0)
+  }
+
+  const emptyName = await rpc('create_household', { token: a.token, body: { p_name: '   ' } })
+  check(
+    'api.create_household con nombre vacío falla (22023)',
+    emptyName.status >= 400 && emptyName.data?.code === '22023',
+    JSON.stringify(emptyName.data),
+  )
+
+  const ha = await rpc('create_household', { token: a.token, body: { p_name: 'Hogar A' } })
+  const hb = await rpc('create_household', { token: b.token, body: { p_name: 'Hogar B' } })
+  const hA = ha.data?.[0]?.id
+  const hB = hb.data?.[0]?.id
+  households.push(hA, hB)
+  check(
+    'api.create_household crea el hogar con A como owner',
+    ha.status === 200 &&
+      ha.data?.length === 1 &&
+      ha.data[0].name === 'Hogar A' &&
+      ha.data[0].role === 'owner' &&
+      ha.data[0].member_count === 1 &&
+      typeof ha.data[0].created_at === 'string',
+    JSON.stringify(ha.data),
+  )
+  check('api.create_household funciona para B', hb.status === 200 && hb.data?.[0]?.role === 'owner')
+
+  const secondA = await rpc('create_household', { token: a.token, body: { p_name: 'Otro hogar' } })
+  check(
+    'un segundo api.create_household falla (P0001, "Ya perteneces a un hogar")',
+    secondA.status >= 400 && secondA.data?.code === 'P0001' && secondA.data?.message === 'Ya perteneces a un hogar',
+    JSON.stringify(secondA.data),
+  )
+
+  const myA = await rpc('my_households', { token: a.token })
+  check(
+    'api.my_households() de A muestra solo su hogar',
+    myA.status === 200 && myA.data?.length === 1 && myA.data[0].id === hA && myA.data[0].role === 'owner',
+    JSON.stringify(myA.data),
+  )
+  const myB = await rpc('my_households', { token: b.token })
+  check(
+    'api.my_households() de B no muestra el hogar de A',
+    myB.status === 200 && myB.data?.length === 1 && myB.data[0].id === hB,
+    JSON.stringify(myB.data),
+  )
+
+  const spacesA = await rpc('my_spaces', { token: a.token })
+  check(
+    'con hogar, api.my_spaces() de A devuelve 2 espacios: Personal primero y luego el hogar',
+    spacesA.data?.length === 2 &&
+      spacesA.data[0].id === pA &&
+      spacesA.data[0].kind === 'personal' &&
+      spacesA.data[1].id === hA &&
+      spacesA.data[1].kind === 'shared',
+    JSON.stringify(spacesA.data),
+  )
+
+  for (const [fn, body] of [['me', {}], ['my_spaces', {}], ['my_households', {}], ['create_household', { p_name: 'anon' }]]) {
+    const r = await rpc(fn, { body })
+    check(`anónimo no ejecuta api.${fn}()`, r.status >= 400 && r.data?.code === '42501', `${r.status} ${JSON.stringify(r.data)}`)
+  }
 
   const listA = await api('/rest/v1/households?select=id,name', { token: a.token })
   check(
-    'A ve solo su hogar',
-    listA.data?.length === 1 && listA.data[0].id === ha.data.id,
+    'A ve solo sus espacios (Personal y su hogar)',
+    listA.data?.length === 2 && listA.data.every((h) => h.id === hA || h.id === pA),
     JSON.stringify(listA.data),
   )
 
-  const readB = await api(`/rest/v1/households?select=id&id=eq.${hb.data.id}`, { token: a.token })
+  const readB = await api(`/rest/v1/households?select=id&id=eq.${hB}`, { token: a.token })
   check('A no puede leer el hogar de B', Array.isArray(readB.data) && readB.data.length === 0)
 
-  const patchB = await api(`/rest/v1/households?id=eq.${hb.data.id}`, {
+  const patchB = await api(`/rest/v1/households?id=eq.${hB}`, {
     method: 'PATCH',
     token: a.token,
     body: { name: 'hackeado' },
@@ -112,15 +265,16 @@ try {
     token: a.token,
   })
   check(
-    'A ve solo los miembros de su hogar (como owner)',
-    membersA.data?.length === 1 && membersA.data[0].role === 'owner' && membersA.data[0].user_id === a.id,
+    'A ve solo los miembros de sus espacios (él mismo, como owner, en Personal y hogar)',
+    membersA.data?.length === 2 &&
+      membersA.data.every((m) => m.role === 'owner' && m.user_id === a.id && (m.household_id === hA || m.household_id === pA)),
     JSON.stringify(membersA.data),
   )
 
   const joinB = await api('/rest/v1/household_members', {
     method: 'POST',
     token: a.token,
-    body: { household_id: hb.data.id, user_id: a.id, role: 'owner' },
+    body: { household_id: hB, user_id: a.id, role: 'owner' },
   })
   check('A no puede meterse como miembro del hogar de B', joinB.status >= 400)
 
@@ -142,7 +296,7 @@ try {
   })
   check('anónimo no puede crear hogares', anonRpc.status >= 400)
 
-  const renameOwn = await api(`/rest/v1/households?id=eq.${ha.data.id}`, {
+  const renameOwn = await api(`/rest/v1/households?id=eq.${hA}`, {
     method: 'PATCH',
     token: a.token,
     body: { name: 'Hogar A renombrado' },
@@ -151,25 +305,19 @@ try {
   check('el owner sí puede renombrar su hogar', renameOwn.data?.[0]?.name === 'Hogar A renombrado')
 
   // ── Núcleo del presupuesto (Finan-013) ──────────────────────────────────────
-  const hA = ha.data.id
-  const hB = hb.data.id
 
   const groupsA = await api(`/rest/v1/category_groups?select=id,kind&household_id=eq.${hA}`, {
     token: a.token,
   })
-  check('el hogar nace con sus 4 grupos', groupsA.data?.length === 4, JSON.stringify(groupsA.data))
-  const gVar = groupsA.data.find((g) => g.kind === 'variable').id
-  const gPersonal = groupsA.data.find((g) => g.kind === 'personal').id
-
-  const personalA = await api(
-    `/rest/v1/categories?select=id,owner_id,visibility&group_id=eq.${gPersonal}`,
-    { token: a.token },
-  )
   check(
-    'A tiene su sobre personal privado',
-    personalA.data?.length === 1 && personalA.data[0].owner_id === a.id,
-    JSON.stringify(personalA.data),
+    'el hogar nace con 3 grupos (sin grupo personal, D-030)',
+    groupsA.data?.length === 3 && groupsA.data.every((g) => g.kind !== 'personal'),
+    JSON.stringify(groupsA.data),
   )
+  const gVar = groupsA.data.find((g) => g.kind === 'variable').id
+
+  const catsHA0 = await api(`/rest/v1/categories?select=id&household_id=eq.${hA}`, { token: a.token })
+  check('el hogar nace sin sobres personales', Array.isArray(catsHA0.data) && catsHA0.data.length === 0)
 
   const accA = await api('/rest/v1/accounts', {
     method: 'POST',
@@ -192,9 +340,9 @@ try {
   const catPrivDirect = await api('/rest/v1/categories', {
     method: 'POST',
     token: a.token,
-    body: { household_id: hA, group_id: gPersonal, name: 'Otro personal' },
+    body: { household_id: hA, group_id: gVar, name: 'Privado', visibility: 'private', owner_id: a.id },
   })
-  check('no se crean sobres personales por la API', catPrivDirect.status >= 400)
+  check('no se crean sobres privados por la API (D-030)', catPrivDirect.status >= 400)
 
   const periodA = await api('/rest/v1/rpc/ensure_period', {
     method: 'POST',
@@ -236,13 +384,6 @@ try {
   })
   check('A asigna monto a su sobre', alloc.status === 201, JSON.stringify(alloc.data))
 
-  const allocPersonal = await api('/rest/v1/budget_allocations', {
-    method: 'POST',
-    token: a.token,
-    body: { household_id: hA, period_id: periodIdA, category_id: personalA.data[0].id, amount: 1 },
-  })
-  check('los sobres personales no llevan asignación', allocPersonal.status >= 400)
-
   const txShared = await api('/rest/v1/transactions', {
     method: 'POST',
     token: a.token,
@@ -270,17 +411,13 @@ try {
   const txPrivate = await api('/rest/v1/transactions', {
     method: 'POST',
     token: a.token,
-    body: {
-      household_id: hA,
-      kind: 'expense',
-      category_id: personalA.data[0].id,
-      amount: 15990,
-      visibility: 'private',
-      occurred_on: '2026-10-06',
-    },
-    prefer: 'return=representation',
+    body: { household_id: hA, kind: 'expense', amount: 15990, visibility: 'private', occurred_on: '2026-10-06' },
   })
-  check('A registra un gasto privado en su sobre personal', txPrivate.status === 201)
+  check(
+    'no se registran movimientos privados en el hogar (D-030, 23514)',
+    txPrivate.status >= 400 && txPrivate.data?.code === '23514',
+    `${txPrivate.status} ${JSON.stringify(txPrivate.data)}`,
+  )
 
   const privInShared = await api('/rest/v1/transactions', {
     method: 'POST',
@@ -289,12 +426,15 @@ try {
   })
   check('un gasto privado no puede ir a un sobre compartido', privInShared.status >= 400)
 
-  const sharedInPersonal = await api('/rest/v1/transactions', {
+  const txPersonal = await api('/rest/v1/transactions', {
     method: 'POST',
     token: a.token,
-    body: { household_id: hA, kind: 'expense', category_id: personalA.data[0].id, amount: 1 },
+    body: { household_id: pA, kind: 'expense', amount: 5990, occurred_on: '2026-10-06' },
+    prefer: 'return=representation',
   })
-  check('un gasto compartido no puede ir al sobre personal', sharedInPersonal.status >= 400)
+  check('A registra un gasto en su espacio Personal', txPersonal.status === 201, JSON.stringify(txPersonal.data))
+  const txPersonalByB = await api(`/rest/v1/transactions?select=id&household_id=eq.${pA}`, { token: b.token })
+  check('B no ve los gastos del espacio Personal de A', Array.isArray(txPersonalByB.data) && txPersonalByB.data.length === 0)
 
   const usdNoRate = await api('/rest/v1/transactions', {
     method: 'POST',
@@ -399,22 +539,46 @@ try {
   })
   check('(setup) C se une al hogar de A', joinC.status === 201, JSON.stringify(joinC.data))
 
+  const myC = await rpc('my_households', { token: c.token })
+  check(
+    'api.my_households() de C: el hogar de A, rol member, 2 miembros',
+    myC.data?.length === 1 && myC.data[0].id === hA && myC.data[0].role === 'member' && myC.data[0].member_count === 2,
+    JSON.stringify(myC.data),
+  )
+  const createC = await rpc('create_household', { token: c.token, body: { p_name: 'Hogar C' } })
+  check('C, ya miembro de un hogar, no puede crear otro (P0001)', createC.data?.code === 'P0001', JSON.stringify(createC.data))
+
   const txSeenByC = await api(`/rest/v1/transactions?select=id,visibility&household_id=eq.${hA}`, {
     token: c.token,
   })
   check(
-    'C ve los gastos compartidos de A, pero no los privados',
+    'C ve los gastos compartidos del hogar de A',
     txSeenByC.data?.length === 2 && txSeenByC.data.every((t) => t.visibility === 'shared'),
     JSON.stringify(txSeenByC.data),
   )
 
-  const catsSeenByC = await api(`/rest/v1/categories?select=id,owner_id&group_id=eq.${gPersonal}`, {
-    token: c.token,
-  })
+  const catsHAbyC = await api(`/rest/v1/categories?select=id,visibility&household_id=eq.${hA}`, { token: c.token })
   check(
-    'C ve solo su propio sobre personal (creado al unirse)',
-    catsSeenByC.data?.length === 1 && catsSeenByC.data[0].owner_id === c.id,
-    JSON.stringify(catsSeenByC.data),
+    'unirse al hogar no crea un sobre personal (D-030)',
+    catsHAbyC.data?.length === 1 && catsHAbyC.data[0].id === superA,
+    JSON.stringify(catsHAbyC.data),
+  )
+
+  const spacesC = await rpc('my_spaces', { token: c.token })
+  check(
+    'api.my_spaces() de C: su Personal y el hogar de A (member, 2 miembros)',
+    spacesC.data?.length === 2 &&
+      spacesC.data[0].kind === 'personal' &&
+      spacesC.data[0].id !== pA &&
+      spacesC.data[1].id === hA &&
+      spacesC.data[1].role === 'member' &&
+      spacesC.data[1].member_count === 2,
+    JSON.stringify(spacesC.data),
+  )
+  const pAbyC = await api(`/rest/v1/transactions?select=id&household_id=eq.${pA}`, { token: c.token })
+  check(
+    'C, miembro del hogar de A, no ve el espacio Personal de A',
+    Array.isArray(pAbyC.data) && pAbyC.data.length === 0,
   )
 
   const hideTx = await api(`/rest/v1/transactions?id=eq.${txSharedId}`, {
@@ -448,10 +612,166 @@ try {
     'anónimo no lee tasas',
     ratesAnon.status >= 400 || (Array.isArray(ratesAnon.data) && ratesAnon.data.length === 0),
   )
+
+  // ── Cuentas por espacio (issue #5) ──────────────────────────────────────────
+  const inst = await rpc('institutions', { token: a.token })
+  const kinds = new Set(inst.data?.map?.((i) => i.kind) ?? [])
+  check(
+    'api.institutions(): catálogo con bancos, cooperativas y prepago, BancoEstado primero',
+    inst.status === 200 && inst.data.length >= 40 && inst.data[0].id === 'bancoestado' &&
+      kinds.has('bank') && kinds.has('cooperative') && kinds.has('prepaid'),
+    `${inst.status} ${inst.data?.length}`,
+  )
+
+  const accRut = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'CuentaRUT', p_institution_id: 'bancoestado', p_owner_id: b.id },
+  })
+  const rut = accRut.data?.[0]
+  check(
+    'create_account en Personal: el titular siempre es el dueño (aunque se envíe otro)',
+    accRut.status === 200 && rut?.space_id === pA && rut.owner_id === a.id && rut.owner_name === 'Smoke a' &&
+      rut.institution_name === 'BancoEstado',
+    JSON.stringify(accRut.data),
+  )
+
+  const accJoint = await rpc('create_account', {
+    token: c.token,
+    body: { p_space_id: hA, p_type: 'debit', p_name: 'Cuenta del hogar', p_institution_name: 'Banco Otro' },
+  })
+  check(
+    'create_account en Hogar: cuenta conjunta con institución "Otra"',
+    accJoint.status === 200 && accJoint.data?.[0]?.owner_id === null && accJoint.data[0].institution_name === 'Banco Otro',
+    JSON.stringify(accJoint.data),
+  )
+  const accCredit = await rpc('create_account', {
+    token: a.token,
+    body: {
+      p_space_id: hA, p_type: 'credit', p_name: 'Visa', p_institution_id: 'bci', p_owner_id: c.id,
+      p_credit_limit: 1500000, p_statement_day: 25, p_due_day: 10,
+    },
+  })
+  check(
+    'create_account en Hogar: tarjeta de crédito con titular miembro',
+    accCredit.status === 200 && accCredit.data?.[0]?.owner_id === c.id && accCredit.data[0].statement_day === 25,
+    JSON.stringify(accCredit.data),
+  )
+  const creditNoFields = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'credit', p_name: 'Visa', p_institution_id: 'bci' },
+  })
+  check('crédito sin facturación ni pago falla (22023)', creditNoFields.data?.code === '22023', JSON.stringify(creditNoFields.data))
+  const debitWithCredit = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Débito', p_institution_id: 'bci', p_credit_limit: 1000 },
+  })
+  check('débito con campos de crédito falla (22023)', debitWithCredit.data?.code === '22023', JSON.stringify(debitWithCredit.data))
+
+  const upd = await rpc('update_account', {
+    token: a.token,
+    body: { p_id: rut?.id, p_type: 'savings', p_name: 'Ahorro', p_institution_id: 'coopeuch', p_initial_balance: 50000, p_owner_id: b.id },
+  })
+  check(
+    'update_account reemplaza los campos (titular sigue siendo el dueño)',
+    upd.status === 200 && upd.data?.[0]?.type === 'savings' && upd.data[0].institution_name === 'Coopeuch' &&
+      upd.data[0].initial_balance === 50000 && upd.data[0].owner_id === a.id,
+    JSON.stringify(upd.data),
+  )
+  const archived = await rpc('set_account_archived', { token: a.token, body: { p_id: rut?.id, p_archived: true } })
+  check('set_account_archived archiva', archived.status === 200 && archived.data?.[0]?.archived_at !== null)
+  const listPA = await rpc('accounts', { token: a.token, body: { p_space_id: pA } })
+  const listPAall = await rpc('accounts', { token: a.token, body: { p_space_id: pA, p_include_archived: true } })
+  check(
+    'api.accounts oculta las archivadas salvo p_include_archived',
+    listPA.data?.every?.((x) => x.id !== rut?.id) && listPAall.data?.some?.((x) => x.id === rut?.id),
+    `${JSON.stringify(listPA.data)} / ${listPAall.data?.length}`,
+  )
+
+  for (const [who, tok, space, label] of [
+    ['B', b.token, pA, 'del Personal de A'],
+    ['B', b.token, hA, 'del hogar de A'],
+    ['C', c.token, pA, 'del Personal de A'],
+  ]) {
+    const r = await rpc('accounts', { token: tok, body: { p_space_id: space, p_include_archived: true } })
+    check(`${who} no lista cuentas ${label}`, r.status === 200 && r.data?.length === 0, JSON.stringify(r.data))
+  }
+  const bUpd = await rpc('update_account', {
+    token: b.token,
+    body: { p_id: rut?.id, p_type: 'debit', p_name: 'hackeada', p_institution_id: 'bci' },
+  })
+  check('B no edita cuentas del Personal de A (P0002)', bUpd.data?.code === 'P0002', JSON.stringify(bUpd.data))
+  const bArch = await rpc('set_account_archived', { token: b.token, body: { p_id: accJoint.data?.[0]?.id, p_archived: true } })
+  check('B no archiva cuentas del hogar de A (P0002)', bArch.data?.code === 'P0002', JSON.stringify(bArch.data))
+  const bCreate = await rpc('create_account', {
+    token: b.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Colada', p_institution_id: 'bci' },
+  })
+  check('B no crea cuentas en el Personal de A (42501)', bCreate.data?.code === '42501', JSON.stringify(bCreate.data))
+
+  const accCash = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'cash', p_name: 'Billetera', p_initial_balance: -5000 },
+  })
+  check(
+    'efectivo sin institución → institution_name "Efectivo" (y saldo inicial negativo permitido)',
+    accCash.status === 200 && accCash.data?.[0]?.institution_id === null &&
+      accCash.data[0].institution_name === 'Efectivo' && accCash.data[0].initial_balance === -5000,
+    JSON.stringify(accCash.data),
+  )
+  const debitNoInst = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Sin banco' },
+  })
+  check('débito sin institución ni nombre sigue fallando (22023)', debitNoInst.data?.code === '22023', JSON.stringify(debitNoInst.data))
+
+  const membersHA = await rpc('space_members', { token: a.token, body: { p_space_id: hA } })
+  check(
+    'api.space_members del hogar: A (owner) primero y C (member), con nombre',
+    membersHA.status === 200 && membersHA.data?.length === 2 &&
+      membersHA.data[0].user_id === a.id && membersHA.data[0].role === 'owner' &&
+      membersHA.data[1].user_id === c.id && membersHA.data[1].role === 'member' &&
+      membersHA.data[1].display_name === 'Smoke c',
+    JSON.stringify(membersHA.data),
+  )
+  const membersPA = await rpc('space_members', { token: a.token, body: { p_space_id: pA } })
+  check('api.space_members del Personal: solo su dueño', membersPA.data?.length === 1 && membersPA.data[0].user_id === a.id)
+  for (const [who, tok, space, label] of [
+    ['B', b.token, hA, 'del hogar de A'],
+    ['B', b.token, pA, 'del Personal de A'],
+    ['C', c.token, pA, 'del Personal de A'],
+  ]) {
+    const r = await rpc('space_members', { token: tok, body: { p_space_id: space } })
+    check(`${who} no ve los miembros ${label} (0 filas)`, r.status === 200 && r.data?.length === 0, JSON.stringify(r.data))
+  }
+
+  for (const [fn, body] of [
+    ['institutions', {}],
+    ['space_members', { p_space_id: hA }],
+    ['accounts', { p_space_id: pA }],
+    ['create_account', { p_space_id: pA, p_type: 'debit', p_name: 'anon', p_institution_id: 'bci' }],
+    ['update_account', { p_id: rut?.id, p_type: 'debit', p_name: 'anon', p_institution_id: 'bci' }],
+    ['set_account_archived', { p_id: rut?.id, p_archived: false }],
+  ]) {
+    const r = await rpc(fn, { body })
+    check(`anónimo no ejecuta api.${fn}()`, r.status >= 400 && r.data?.code === '42501', `${r.status} ${JSON.stringify(r.data)}`)
+  }
+
+  // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
+  const signup = await api('/auth/v1/signup', {
+    method: 'POST',
+    body: { email: `rls-smoke-signup-${rand().slice(0, 8)}@example.com`, password: rand() },
+  })
+  const signupId = signup.data?.id ?? signup.data?.user?.id
+  if (signupId) users.push(signupId)
+  check(
+    'registro con correo/contraseña rechazado (email_provider_disabled)',
+    signup.status >= 400 && signup.data?.error_code === 'email_provider_disabled',
+    `${signup.status} ${signup.data?.error_code ?? ''}`,
+  )
 } catch (err) {
   check('ejecución sin errores', false, err.message)
 } finally {
-  const ids = households.filter(Boolean)
+  const ids = [...new Set(households.filter(Boolean))]
   if (ids.length > 0) {
     await api(`/rest/v1/households?id=in.(${ids.join(',')})`, { method: 'DELETE', key: secret })
   }
