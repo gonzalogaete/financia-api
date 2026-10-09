@@ -2,13 +2,14 @@
 // Crea 2 usuarios temporales, prueba la API como cada uno y limpia todo al final.
 //
 // Uso (PowerShell, sin dejar las keys en el historial; ojo: la secret key requiere --reveal):
-//   $k = npx --prefix app supabase projects api-keys --project-ref <ref> --reveal -o json | ConvertFrom-Json
+//   $k = npx supabase projects api-keys --project-ref <ref> --reveal -o json | ConvertFrom-Json
 //   $env:SUPABASE_URL='https://<ref>.supabase.co'
 //   $env:SUPABASE_PUBLISHABLE_KEY=($k | ? type -eq 'publishable')[0].api_key
 //   $env:SUPABASE_SECRET_KEY=($k | ? type -eq 'secret')[0].api_key
 //   node supabase/scripts/rls-smoke.mjs
 // Se complementa con pgTAP en Finan-009; se mantiene como verificación end-to-end vía la API.
-// Cubre: hogares y miembros (Finan-008) y el núcleo del presupuesto (Finan-013).
+// Cubre: hogares y miembros (Finan-008), el núcleo del presupuesto (Finan-013) y la API pública
+// del esquema api (issue #1: me, my_households, create_household, login solo Google).
 
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
 if (!url || !pub || !secret) {
@@ -26,10 +27,12 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++
 }
 
-async function api(path, { method = 'GET', key = pub, token, body, prefer } = {}) {
+// profile: esquema de PostgREST al que va la petición (por ejemplo 'api'); por defecto, public.
+async function api(path, { method = 'GET', key = pub, token, body, prefer, profile } = {}) {
   const headers = { apikey: key, 'Content-Type': 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
   if (prefer) headers.Prefer = prefer
+  if (profile) headers[method === 'GET' ? 'Accept-Profile' : 'Content-Profile'] = profile
   const res = await fetch(`${url}${path}`, { method, headers, body: body && JSON.stringify(body) })
   const text = await res.text()
   let data
@@ -55,13 +58,40 @@ async function createUser(label) {
   })
   if (created.status >= 300) throw new Error(`No se pudo crear usuario ${label}: ${created.status}`)
   users.push(created.data.id)
+  return { id: created.data.id, email, token: await signIn(label, email, password) }
+}
+
+// Con el proveedor de correo desactivado (D-027) el login con contraseña se rechaza; en ese caso
+// la sesión se obtiene con un enlace generado por el Admin API (sin enviar correos).
+async function signIn(label, email, password) {
   const session = await api('/auth/v1/token?grant_type=password', {
     method: 'POST',
     body: { email, password },
   })
-  if (session.status >= 300) throw new Error(`No se pudo iniciar sesión ${label}: ${session.status}`)
-  return { id: created.data.id, token: session.data.access_token }
+  if (session.status < 300) return session.data.access_token
+  if (session.data?.error_code !== 'email_provider_disabled') {
+    throw new Error(`No se pudo iniciar sesión ${label}: ${session.status}`)
+  }
+  const link = await api('/auth/v1/admin/generate_link', {
+    method: 'POST',
+    key: secret,
+    body: { type: 'magiclink', email },
+  })
+  const tokenHash = link.data?.hashed_token ?? link.data?.properties?.hashed_token
+  if (link.status >= 300 || !tokenHash) {
+    throw new Error(`No se pudo generar el enlace de ${label}: ${link.status}`)
+  }
+  const verified = await api('/auth/v1/verify', {
+    method: 'POST',
+    body: { type: 'magiclink', token_hash: tokenHash },
+  })
+  if (verified.status >= 300 || !verified.data?.access_token) {
+    throw new Error(`No se pudo verificar el enlace de ${label}: ${verified.status} ${verified.data?.error_code ?? ''}`)
+  }
+  return verified.data.access_token
 }
+
+const rpc = (fn, opts = {}) => api(`/rest/v1/rpc/${fn}`, { method: 'POST', profile: 'api', body: {}, ...opts })
 
 try {
   const a = await createUser('a')
@@ -70,30 +100,78 @@ try {
   const profA = await api(`/rest/v1/profiles?select=id,display_name&id=eq.${a.id}`, { token: a.token })
   check('trigger crea el perfil al registrarse', profA.data?.[0]?.display_name === 'Smoke a')
 
-  const ha = await api('/rest/v1/rpc/create_household', {
-    method: 'POST',
-    token: a.token,
-    body: { p_name: 'Hogar A' },
-  })
-  const hb = await api('/rest/v1/rpc/create_household', {
-    method: 'POST',
-    token: b.token,
-    body: { p_name: 'Hogar B' },
-  })
-  check('create_household funciona para A y B', ha.status === 200 && hb.status === 200)
-  households.push(ha.data?.id, hb.data?.id)
+  // ── API pública (issue #1) ──────────────────────────────────────────────────
+  const meA = await rpc('me', { token: a.token })
+  check(
+    'api.me() devuelve al usuario A (perfil y correo del JWT)',
+    meA.status === 200 &&
+      meA.data?.length === 1 &&
+      meA.data[0].id === a.id &&
+      meA.data[0].email === a.email &&
+      meA.data[0].display_name === 'Smoke a',
+    JSON.stringify(meA.data),
+  )
+
+  const emptyName = await rpc('create_household', { token: a.token, body: { p_name: '   ' } })
+  check(
+    'api.create_household con nombre vacío falla (22023)',
+    emptyName.status >= 400 && emptyName.data?.code === '22023',
+    JSON.stringify(emptyName.data),
+  )
+
+  const ha = await rpc('create_household', { token: a.token, body: { p_name: 'Hogar A' } })
+  const hb = await rpc('create_household', { token: b.token, body: { p_name: 'Hogar B' } })
+  const hA = ha.data?.[0]?.id
+  const hB = hb.data?.[0]?.id
+  households.push(hA, hB)
+  check(
+    'api.create_household crea el hogar con A como owner',
+    ha.status === 200 &&
+      ha.data?.length === 1 &&
+      ha.data[0].name === 'Hogar A' &&
+      ha.data[0].role === 'owner' &&
+      ha.data[0].member_count === 1 &&
+      typeof ha.data[0].created_at === 'string',
+    JSON.stringify(ha.data),
+  )
+  check('api.create_household funciona para B', hb.status === 200 && hb.data?.[0]?.role === 'owner')
+
+  const secondA = await rpc('create_household', { token: a.token, body: { p_name: 'Otro hogar' } })
+  check(
+    'un segundo api.create_household falla (P0001, "Ya perteneces a un hogar")',
+    secondA.status >= 400 && secondA.data?.code === 'P0001' && secondA.data?.message === 'Ya perteneces a un hogar',
+    JSON.stringify(secondA.data),
+  )
+
+  const myA = await rpc('my_households', { token: a.token })
+  check(
+    'api.my_households() de A muestra solo su hogar',
+    myA.status === 200 && myA.data?.length === 1 && myA.data[0].id === hA && myA.data[0].role === 'owner',
+    JSON.stringify(myA.data),
+  )
+  const myB = await rpc('my_households', { token: b.token })
+  check(
+    'api.my_households() de B no muestra el hogar de A',
+    myB.status === 200 && myB.data?.length === 1 && myB.data[0].id === hB,
+    JSON.stringify(myB.data),
+  )
+
+  for (const [fn, body] of [['me', {}], ['my_households', {}], ['create_household', { p_name: 'anon' }]]) {
+    const r = await rpc(fn, { body })
+    check(`anónimo no ejecuta api.${fn}()`, r.status >= 400 && r.data?.code === '42501', `${r.status} ${JSON.stringify(r.data)}`)
+  }
 
   const listA = await api('/rest/v1/households?select=id,name', { token: a.token })
   check(
     'A ve solo su hogar',
-    listA.data?.length === 1 && listA.data[0].id === ha.data.id,
+    listA.data?.length === 1 && listA.data[0].id === hA,
     JSON.stringify(listA.data),
   )
 
-  const readB = await api(`/rest/v1/households?select=id&id=eq.${hb.data.id}`, { token: a.token })
+  const readB = await api(`/rest/v1/households?select=id&id=eq.${hB}`, { token: a.token })
   check('A no puede leer el hogar de B', Array.isArray(readB.data) && readB.data.length === 0)
 
-  const patchB = await api(`/rest/v1/households?id=eq.${hb.data.id}`, {
+  const patchB = await api(`/rest/v1/households?id=eq.${hB}`, {
     method: 'PATCH',
     token: a.token,
     body: { name: 'hackeado' },
@@ -120,7 +198,7 @@ try {
   const joinB = await api('/rest/v1/household_members', {
     method: 'POST',
     token: a.token,
-    body: { household_id: hb.data.id, user_id: a.id, role: 'owner' },
+    body: { household_id: hB, user_id: a.id, role: 'owner' },
   })
   check('A no puede meterse como miembro del hogar de B', joinB.status >= 400)
 
@@ -142,7 +220,7 @@ try {
   })
   check('anónimo no puede crear hogares', anonRpc.status >= 400)
 
-  const renameOwn = await api(`/rest/v1/households?id=eq.${ha.data.id}`, {
+  const renameOwn = await api(`/rest/v1/households?id=eq.${hA}`, {
     method: 'PATCH',
     token: a.token,
     body: { name: 'Hogar A renombrado' },
@@ -151,8 +229,6 @@ try {
   check('el owner sí puede renombrar su hogar', renameOwn.data?.[0]?.name === 'Hogar A renombrado')
 
   // ── Núcleo del presupuesto (Finan-013) ──────────────────────────────────────
-  const hA = ha.data.id
-  const hB = hb.data.id
 
   const groupsA = await api(`/rest/v1/category_groups?select=id,kind&household_id=eq.${hA}`, {
     token: a.token,
@@ -399,6 +475,15 @@ try {
   })
   check('(setup) C se une al hogar de A', joinC.status === 201, JSON.stringify(joinC.data))
 
+  const myC = await rpc('my_households', { token: c.token })
+  check(
+    'api.my_households() de C: el hogar de A, rol member, 2 miembros',
+    myC.data?.length === 1 && myC.data[0].id === hA && myC.data[0].role === 'member' && myC.data[0].member_count === 2,
+    JSON.stringify(myC.data),
+  )
+  const createC = await rpc('create_household', { token: c.token, body: { p_name: 'Hogar C' } })
+  check('C, ya miembro de un hogar, no puede crear otro (P0001)', createC.data?.code === 'P0001', JSON.stringify(createC.data))
+
   const txSeenByC = await api(`/rest/v1/transactions?select=id,visibility&household_id=eq.${hA}`, {
     token: c.token,
   })
@@ -447,6 +532,19 @@ try {
   check(
     'anónimo no lee tasas',
     ratesAnon.status >= 400 || (Array.isArray(ratesAnon.data) && ratesAnon.data.length === 0),
+  )
+
+  // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
+  const signup = await api('/auth/v1/signup', {
+    method: 'POST',
+    body: { email: `rls-smoke-signup-${rand().slice(0, 8)}@example.com`, password: rand() },
+  })
+  const signupId = signup.data?.id ?? signup.data?.user?.id
+  if (signupId) users.push(signupId)
+  check(
+    'registro con correo/contraseña rechazado (email_provider_disabled)',
+    signup.status >= 400 && signup.data?.error_code === 'email_provider_disabled',
+    `${signup.status} ${signup.data?.error_code ?? ''}`,
   )
 } catch (err) {
   check('ejecución sin errores', false, err.message)
