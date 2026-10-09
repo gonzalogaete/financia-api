@@ -158,7 +158,7 @@ Reglas:
 - **Razón:** defensa en profundidad (la RLS protege la lectura; las FK compuestas protegen la coherencia de lo que se escribe).
 
 ### D-024 — Privacidad: sobres personales y movimientos privados
-- **Fecha:** 2026-10-08 · **Estado:** Firme
+- **Fecha:** 2026-10-08 · **Estado:** Superada por D-030 (salvo el punto 4: las cuentas son visibles para todo el espacio)
 - **Decisión:**
   1. Cada hogar tiene 4 grupos de sobres: `fixed` (Obligatorios), `variable` (Día a día), `savings` (Ahorro y metas) y `personal` (Personales). Se crean solos al crear el hogar.
   2. Cada miembro tiene **un sobre personal** propio y privado (lo crea un trigger al unirse al hogar). Su monto no se asigna: se calcula como `ingreso del miembro − su aporte a lo compartido` según el modo de reparto (maqueta: "Personales · privados · calculados").
@@ -207,3 +207,16 @@ Reglas:
 - **Fecha:** 2026-10-09 · **Estado:** Firme
 - **Decisión:** `gonzalogaete/financia-app` (PWA, maqueta, deploy a Cloudflare; es el repo original renombrado) y `gonzalogaete/financia-api` (Supabase y la documentación de producto en `docs/`). Equipo: Claude como PM (especifica, crea issues, revisa PRs y hace merge), agentes `dev-front` y `dev-back`, y Gonzalo como QA. El trabajo vive en GitHub Issues de cada repo, sin tablero. Ramas `feat/<issue>-<slug>` y PR a `develop`; nada se mergea sin la aprobación de QA.
 - **Razón:** contexto acotado por rol y fin del desorden de tickets en archivos.
+### D-030 — Espacio Personal y espacio Hogar
+- **Fecha:** 2026-10-09 · **Estado:** Firme
+- **Revisa:** D-024 (lo privado deja de vivir dentro del hogar) y el onboarding de D-005/D-026.
+- **Contexto (Gonzalo):** "en el hogar puedes dar el 50%, o sea queda otro 50% que no tiene seguimiento… el objetivo es finanza personal, debemos tener otra pestaña que sea el cambio entre el hogar y la finanza propia, en el caso de pertenecer a un hogar; si no, debe ser solamente la pestaña de finanza personal".
+- **Decisión:**
+  1. **Espacio** = tenant. Hay dos tipos: `personal` (uno por usuario, creado al registrarse, con un solo miembro) y `shared` (el Hogar, opcional, uno por persona por ahora). Técnicamente es `households.kind`; las tablas de dominio (cuentas, sobres, períodos, gastos y metas) sirven igual para los dos.
+  2. La app muestra un selector **Personal | Hogar** solo si el usuario pertenece a un hogar; si no, solo existe Personal. Al entrar, se abre Personal. Crear un hogar es opcional (desde Ajustes).
+  3. **Conexión entre espacios:** el sueldo se registra en el espacio Personal de cada uno. En ese espacio hay un sobre obligatorio **"Aporte al hogar"**, cuyo monto calcula el reparto del hogar (igual, proporcional o personalizado). El Hogar se financia con los aportes; lo que sobra es el libre personal.
+  4. **Privacidad:** del espacio Personal, el hogar solo ve el **ingreso declarado** de cada miembro, que se necesita para el reparto proporcional. Nada más.
+  5. **Pagos:** un gasto del hogar pagado con la tarjeta de un miembro se anota **una sola vez**, en el Hogar, como "pagó X". Cuenta para el balance entre miembros y descuenta del "Aporte al hogar" de quien pagó.
+  6. **Cuentas:** viven en el espacio de su dueño. Las individuales (por ejemplo, una CuentaRUT) van en Personal; las conjuntas o la caja del hogar, en el Hogar.
+  7. Se retiran el "sobre personal privado dentro del hogar" y los movimientos privados en el hogar (D-024, puntos 1 a 3): el Hogar solo tiene lo compartido.
+- **Razón:** seguimiento completo de las finanzas personales sin duplicar el modelo, y con el mismo aislamiento por RLS (el espacio personal tiene un solo miembro).
