@@ -10,7 +10,7 @@
 // Se complementa con pgTAP en Finan-009; se mantiene como verificación end-to-end vía la API.
 // Cubre: hogares y miembros (Finan-008), el núcleo del presupuesto (Finan-013) y la API pública
 // del esquema api (issue #1: me, my_households, create_household, login solo Google) y los
-// espacios Personal y Hogar (issue #3, D-030).
+// espacios Personal y Hogar (issue #3, D-030) y las cuentas por espacio (issue #5).
 
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
 if (!url || !pub || !secret) {
@@ -612,6 +612,149 @@ try {
     'anónimo no lee tasas',
     ratesAnon.status >= 400 || (Array.isArray(ratesAnon.data) && ratesAnon.data.length === 0),
   )
+
+  // ── Cuentas por espacio (issue #5) ──────────────────────────────────────────
+  const inst = await rpc('institutions', { token: a.token })
+  const kinds = new Set(inst.data?.map?.((i) => i.kind) ?? [])
+  check(
+    'api.institutions(): catálogo con bancos, cooperativas y prepago, BancoEstado primero',
+    inst.status === 200 && inst.data.length >= 40 && inst.data[0].id === 'bancoestado' &&
+      kinds.has('bank') && kinds.has('cooperative') && kinds.has('prepaid'),
+    `${inst.status} ${inst.data?.length}`,
+  )
+
+  const accRut = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'CuentaRUT', p_institution_id: 'bancoestado', p_owner_id: b.id },
+  })
+  const rut = accRut.data?.[0]
+  check(
+    'create_account en Personal: el titular siempre es el dueño (aunque se envíe otro)',
+    accRut.status === 200 && rut?.space_id === pA && rut.owner_id === a.id && rut.owner_name === 'Smoke a' &&
+      rut.institution_name === 'BancoEstado',
+    JSON.stringify(accRut.data),
+  )
+
+  const accJoint = await rpc('create_account', {
+    token: c.token,
+    body: { p_space_id: hA, p_type: 'debit', p_name: 'Cuenta del hogar', p_institution_name: 'Banco Otro' },
+  })
+  check(
+    'create_account en Hogar: cuenta conjunta con institución "Otra"',
+    accJoint.status === 200 && accJoint.data?.[0]?.owner_id === null && accJoint.data[0].institution_name === 'Banco Otro',
+    JSON.stringify(accJoint.data),
+  )
+  const accCredit = await rpc('create_account', {
+    token: a.token,
+    body: {
+      p_space_id: hA, p_type: 'credit', p_name: 'Visa', p_institution_id: 'bci', p_owner_id: c.id,
+      p_credit_limit: 1500000, p_statement_day: 25, p_due_day: 10,
+    },
+  })
+  check(
+    'create_account en Hogar: tarjeta de crédito con titular miembro',
+    accCredit.status === 200 && accCredit.data?.[0]?.owner_id === c.id && accCredit.data[0].statement_day === 25,
+    JSON.stringify(accCredit.data),
+  )
+  const creditNoFields = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'credit', p_name: 'Visa', p_institution_id: 'bci' },
+  })
+  check('crédito sin facturación ni pago falla (22023)', creditNoFields.data?.code === '22023', JSON.stringify(creditNoFields.data))
+  const debitWithCredit = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Débito', p_institution_id: 'bci', p_credit_limit: 1000 },
+  })
+  check('débito con campos de crédito falla (22023)', debitWithCredit.data?.code === '22023', JSON.stringify(debitWithCredit.data))
+
+  const upd = await rpc('update_account', {
+    token: a.token,
+    body: { p_id: rut?.id, p_type: 'savings', p_name: 'Ahorro', p_institution_id: 'coopeuch', p_initial_balance: 50000, p_owner_id: b.id },
+  })
+  check(
+    'update_account reemplaza los campos (titular sigue siendo el dueño)',
+    upd.status === 200 && upd.data?.[0]?.type === 'savings' && upd.data[0].institution_name === 'Coopeuch' &&
+      upd.data[0].initial_balance === 50000 && upd.data[0].owner_id === a.id,
+    JSON.stringify(upd.data),
+  )
+  const archived = await rpc('set_account_archived', { token: a.token, body: { p_id: rut?.id, p_archived: true } })
+  check('set_account_archived archiva', archived.status === 200 && archived.data?.[0]?.archived_at !== null)
+  const listPA = await rpc('accounts', { token: a.token, body: { p_space_id: pA } })
+  const listPAall = await rpc('accounts', { token: a.token, body: { p_space_id: pA, p_include_archived: true } })
+  check(
+    'api.accounts oculta las archivadas salvo p_include_archived',
+    listPA.data?.every?.((x) => x.id !== rut?.id) && listPAall.data?.some?.((x) => x.id === rut?.id),
+    `${JSON.stringify(listPA.data)} / ${listPAall.data?.length}`,
+  )
+
+  for (const [who, tok, space, label] of [
+    ['B', b.token, pA, 'del Personal de A'],
+    ['B', b.token, hA, 'del hogar de A'],
+    ['C', c.token, pA, 'del Personal de A'],
+  ]) {
+    const r = await rpc('accounts', { token: tok, body: { p_space_id: space, p_include_archived: true } })
+    check(`${who} no lista cuentas ${label}`, r.status === 200 && r.data?.length === 0, JSON.stringify(r.data))
+  }
+  const bUpd = await rpc('update_account', {
+    token: b.token,
+    body: { p_id: rut?.id, p_type: 'debit', p_name: 'hackeada', p_institution_id: 'bci' },
+  })
+  check('B no edita cuentas del Personal de A (P0002)', bUpd.data?.code === 'P0002', JSON.stringify(bUpd.data))
+  const bArch = await rpc('set_account_archived', { token: b.token, body: { p_id: accJoint.data?.[0]?.id, p_archived: true } })
+  check('B no archiva cuentas del hogar de A (P0002)', bArch.data?.code === 'P0002', JSON.stringify(bArch.data))
+  const bCreate = await rpc('create_account', {
+    token: b.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Colada', p_institution_id: 'bci' },
+  })
+  check('B no crea cuentas en el Personal de A (42501)', bCreate.data?.code === '42501', JSON.stringify(bCreate.data))
+
+  const accCash = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'cash', p_name: 'Billetera', p_initial_balance: -5000 },
+  })
+  check(
+    'efectivo sin institución → institution_name "Efectivo" (y saldo inicial negativo permitido)',
+    accCash.status === 200 && accCash.data?.[0]?.institution_id === null &&
+      accCash.data[0].institution_name === 'Efectivo' && accCash.data[0].initial_balance === -5000,
+    JSON.stringify(accCash.data),
+  )
+  const debitNoInst = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Sin banco' },
+  })
+  check('débito sin institución ni nombre sigue fallando (22023)', debitNoInst.data?.code === '22023', JSON.stringify(debitNoInst.data))
+
+  const membersHA = await rpc('space_members', { token: a.token, body: { p_space_id: hA } })
+  check(
+    'api.space_members del hogar: A (owner) primero y C (member), con nombre',
+    membersHA.status === 200 && membersHA.data?.length === 2 &&
+      membersHA.data[0].user_id === a.id && membersHA.data[0].role === 'owner' &&
+      membersHA.data[1].user_id === c.id && membersHA.data[1].role === 'member' &&
+      membersHA.data[1].display_name === 'Smoke c',
+    JSON.stringify(membersHA.data),
+  )
+  const membersPA = await rpc('space_members', { token: a.token, body: { p_space_id: pA } })
+  check('api.space_members del Personal: solo su dueño', membersPA.data?.length === 1 && membersPA.data[0].user_id === a.id)
+  for (const [who, tok, space, label] of [
+    ['B', b.token, hA, 'del hogar de A'],
+    ['B', b.token, pA, 'del Personal de A'],
+    ['C', c.token, pA, 'del Personal de A'],
+  ]) {
+    const r = await rpc('space_members', { token: tok, body: { p_space_id: space } })
+    check(`${who} no ve los miembros ${label} (0 filas)`, r.status === 200 && r.data?.length === 0, JSON.stringify(r.data))
+  }
+
+  for (const [fn, body] of [
+    ['institutions', {}],
+    ['space_members', { p_space_id: hA }],
+    ['accounts', { p_space_id: pA }],
+    ['create_account', { p_space_id: pA, p_type: 'debit', p_name: 'anon', p_institution_id: 'bci' }],
+    ['update_account', { p_id: rut?.id, p_type: 'debit', p_name: 'anon', p_institution_id: 'bci' }],
+    ['set_account_archived', { p_id: rut?.id, p_archived: false }],
+  ]) {
+    const r = await rpc(fn, { body })
+    check(`anónimo no ejecuta api.${fn}()`, r.status >= 400 && r.data?.code === '42501', `${r.status} ${JSON.stringify(r.data)}`)
+  }
 
   // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
   const signup = await api('/auth/v1/signup', {
