@@ -708,8 +708,45 @@ try {
   })
   check('B no crea cuentas en el Personal de A (42501)', bCreate.data?.code === '42501', JSON.stringify(bCreate.data))
 
+  const accCash = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'cash', p_name: 'Billetera', p_initial_balance: -5000 },
+  })
+  check(
+    'efectivo sin institución → institution_name "Efectivo" (y saldo inicial negativo permitido)',
+    accCash.status === 200 && accCash.data?.[0]?.institution_id === null &&
+      accCash.data[0].institution_name === 'Efectivo' && accCash.data[0].initial_balance === -5000,
+    JSON.stringify(accCash.data),
+  )
+  const debitNoInst = await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Sin banco' },
+  })
+  check('débito sin institución ni nombre sigue fallando (22023)', debitNoInst.data?.code === '22023', JSON.stringify(debitNoInst.data))
+
+  const membersHA = await rpc('space_members', { token: a.token, body: { p_space_id: hA } })
+  check(
+    'api.space_members del hogar: A (owner) primero y C (member), con nombre',
+    membersHA.status === 200 && membersHA.data?.length === 2 &&
+      membersHA.data[0].user_id === a.id && membersHA.data[0].role === 'owner' &&
+      membersHA.data[1].user_id === c.id && membersHA.data[1].role === 'member' &&
+      membersHA.data[1].display_name === 'Smoke c',
+    JSON.stringify(membersHA.data),
+  )
+  const membersPA = await rpc('space_members', { token: a.token, body: { p_space_id: pA } })
+  check('api.space_members del Personal: solo su dueño', membersPA.data?.length === 1 && membersPA.data[0].user_id === a.id)
+  for (const [who, tok, space, label] of [
+    ['B', b.token, hA, 'del hogar de A'],
+    ['B', b.token, pA, 'del Personal de A'],
+    ['C', c.token, pA, 'del Personal de A'],
+  ]) {
+    const r = await rpc('space_members', { token: tok, body: { p_space_id: space } })
+    check(`${who} no ve los miembros ${label} (0 filas)`, r.status === 200 && r.data?.length === 0, JSON.stringify(r.data))
+  }
+
   for (const [fn, body] of [
     ['institutions', {}],
+    ['space_members', { p_space_id: hA }],
     ['accounts', { p_space_id: pA }],
     ['create_account', { p_space_id: pA, p_type: 'debit', p_name: 'anon', p_institution_id: 'bci' }],
     ['update_account', { p_id: rut?.id, p_type: 'debit', p_name: 'anon', p_institution_id: 'bci' }],
