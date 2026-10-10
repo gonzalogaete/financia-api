@@ -11,7 +11,7 @@
 // Cubre: hogares y miembros (Finan-008), el núcleo del presupuesto (Finan-013) y la API pública
 // del esquema api (issue #1: me, my_households, create_household, login solo Google) y los
 // espacios Personal y Hogar (issue #3, D-030), las cuentas por espacio (issue #5) y la gestión
-// del hogar (issue #9; desde aquí, máx. 20 casos borde por ticket).
+// del hogar (issue #9) y los sobres (issue #12). Desde el #9: máx. 20 casos borde por ticket.
 
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
 if (!url || !pub || !secret) {
@@ -899,6 +899,73 @@ try {
     if (r.data?.code !== '42501') anonMgmt.push(`${fn}: ${r.status}`)
   }
   check('[#9] anónimo no ejecuta ninguna función de gestión (42501)', anonMgmt.length === 0, anonMgmt.join(' | '))
+
+  // ── Sobres (issue #12): solo casos borde ────────────────────────────────────
+  const env = (body, tok = a.token) => rpc('create_envelope', { token: tok, body: { p_space_id: hA, ...body } })
+  const envCode = async (body, tok) => (await env(body, tok)).data?.code
+
+  check('[#12] ritmo con share fuera de rango (= 1) → 22023',
+    (await envCode({ p_group_kind: 'variable', p_name: 'E1', p_pace_profile: 'front_loaded', p_pace_share: 1, p_pace_days: 3 })) === '22023')
+  check('[#12] ritmo con days fuera de rango (= 28) → 22023',
+    (await envCode({ p_group_kind: 'variable', p_name: 'E2', p_pace_profile: 'front_loaded', p_pace_share: 0.5, p_pace_days: 28 })) === '22023')
+  check('[#12] ritmo learned aún no permitido → 22023',
+    (await envCode({ p_group_kind: 'variable', p_name: 'E3', p_pace_profile: 'learned' })) === '22023')
+  check('[#12] ícono fuera de la lista del front → 22023',
+    (await envCode({ p_group_kind: 'variable', p_name: 'E4', p_icon: 'rocket' })) === '22023')
+  const fixedEnv = await env({ p_group_kind: 'fixed', p_name: 'Arriendo', p_icon: 'home', p_pace_profile: 'front_loaded', p_pace_share: 0.5, p_pace_days: 5 })
+  check(
+    '[#12] ritmo en un sobre fixed → se fuerza eventual sin parámetros',
+    fixedEnv.data?.[0]?.pace_profile === 'eventual' && fixedEnv.data[0].pace_share === null && fixedEnv.data[0].pace_days === null,
+    JSON.stringify(fixedEnv.data),
+  )
+  const dup = await env({ p_group_kind: 'savings', p_name: '  SÚPERMERCADO ' })
+  check('[#12] nombre duplicado sin distinguir mayúsculas ni tildes → 22023', dup.data?.code === '22023', JSON.stringify(dup.data))
+
+  const feria = await env({ p_group_kind: 'variable', p_name: 'Feria' })
+  await rpc('set_envelope_archived', { token: a.token, body: { p_id: feria.data?.[0]?.id, p_archived: true } })
+  const feria2 = await env({ p_group_kind: 'variable', p_name: 'feria' })
+  const unarchive = await rpc('set_envelope_archived', { token: a.token, body: { p_id: feria.data?.[0]?.id, p_archived: false } })
+  check(
+    '[#12] archivar libera el nombre y desarchivar con el nombre en uso → 22023',
+    feria2.status === 200 && unarchive.data?.code === '22023',
+    `${feria2.status} ${JSON.stringify(unarchive.data)}`,
+  )
+
+  const seed1 = await rpc('seed_default_envelopes', { token: a.token, body: { p_space_id: pA } })
+  const seed2 = await rpc('seed_default_envelopes', { token: a.token, body: { p_space_id: pA } })
+  check(
+    '[#12] sobres sugeridos dos veces → P0001 (la primera crea 9)',
+    seed1.data?.length === 9 && seed2.data?.code === 'P0001',
+    `${seed1.data?.length} ${JSON.stringify(seed2.data)}`,
+  )
+
+  const bListsA = await rpc('envelopes', { token: b.token, body: { p_space_id: pA, p_include_archived: true } })
+  check('[#12] B no lista sobres del Personal de A', bListsA.status === 200 && bListsA.data?.length === 0, JSON.stringify(bListsA.data))
+  const bUpdEnv = await rpc('update_envelope', {
+    token: b.token,
+    body: { p_id: fixedEnv.data?.[0]?.id, p_group_kind: 'variable', p_name: 'x', p_icon: 'cart', p_color: 'orange', p_pace_profile: 'linear', p_pace_share: null, p_pace_days: null },
+  })
+  check('[#12] B no edita sobres del hogar de A (P0002)', bUpdEnv.data?.code === 'P0002', JSON.stringify(bUpdEnv.data))
+  const bCreateEnv = await rpc('create_envelope', { token: b.token, body: { p_space_id: pA, p_group_kind: 'variable', p_name: 'Colado' } })
+  const bSeed = await rpc('seed_default_envelopes', { token: b.token, body: { p_space_id: hA } })
+  check(
+    '[#12] B no crea ni siembra sobres en espacios de A (42501)',
+    bCreateEnv.data?.code === '42501' && bSeed.data?.code === '42501',
+    `${JSON.stringify(bCreateEnv.data)} ${JSON.stringify(bSeed.data)}`,
+  )
+
+  const anonEnv = []
+  for (const [fn, body] of [
+    ['envelopes', { p_space_id: hA }],
+    ['create_envelope', { p_space_id: hA, p_group_kind: 'variable', p_name: 'anon' }],
+    ['update_envelope', { p_id: fixedEnv.data?.[0]?.id, p_group_kind: 'variable', p_name: 'anon', p_icon: 'cart', p_color: 'orange', p_pace_profile: 'linear', p_pace_share: null, p_pace_days: null }],
+    ['set_envelope_archived', { p_id: fixedEnv.data?.[0]?.id, p_archived: true }],
+    ['seed_default_envelopes', { p_space_id: hA }],
+  ]) {
+    const r = await rpc(fn, { body })
+    if (r.data?.code !== '42501') anonEnv.push(`${fn}: ${r.status}`)
+  }
+  check('[#12] anónimo no ejecuta ninguna función de sobres (42501)', anonEnv.length === 0, anonEnv.join(' | '))
 
   // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
   const signup = await api('/auth/v1/signup', {
