@@ -11,7 +11,8 @@
 // Cubre: hogares y miembros (Finan-008), el núcleo del presupuesto (Finan-013) y la API pública
 // del esquema api (issue #1: me, my_households, create_household, login solo Google) y los
 // espacios Personal y Hogar (issue #3, D-030), las cuentas por espacio (issue #5) y la gestión
-// del hogar (issue #9), los sobres (issue #12) y el presupuesto del mes (issue #14).
+// del hogar (issue #9), los sobres (issue #12), el presupuesto del mes (issue #14) y los gastos
+// y el Resumen (issue #17, D-031).
 // Desde el #9: máx. 20 casos borde por ticket.
 
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
@@ -333,7 +334,7 @@ try {
   const catA = await api('/rest/v1/categories', {
     method: 'POST',
     token: a.token,
-    body: { household_id: hA, group_id: gVar, name: 'Supermercado', pace_profile: 'front_loaded' },
+    body: { household_id: hA, group_id: gVar, name: 'Supermercado' },
     prefer: 'return=representation',
   })
   check('A crea un sobre compartido', catA.status === 201, JSON.stringify(catA.data))
@@ -413,7 +414,7 @@ try {
   const txPrivate = await api('/rest/v1/transactions', {
     method: 'POST',
     token: a.token,
-    body: { household_id: hA, kind: 'expense', amount: 15990, visibility: 'private', occurred_on: '2026-10-06' },
+    body: { household_id: hA, kind: 'expense', category_id: superA, amount: 15990, visibility: 'private', occurred_on: '2026-10-06' },
   })
   check(
     'no se registran movimientos privados en el hogar (D-030, 23514)',
@@ -431,10 +432,10 @@ try {
   const txPersonal = await api('/rest/v1/transactions', {
     method: 'POST',
     token: a.token,
-    body: { household_id: pA, kind: 'expense', amount: 5990, occurred_on: '2026-10-06' },
+    body: { household_id: pA, kind: 'income', amount: 5990, occurred_on: '2026-10-06' },
     prefer: 'return=representation',
   })
-  check('A registra un gasto en su espacio Personal', txPersonal.status === 201, JSON.stringify(txPersonal.data))
+  check('A registra un ingreso en su espacio Personal', txPersonal.status === 201, JSON.stringify(txPersonal.data))
   const txPersonalByB = await api(`/rest/v1/transactions?select=id&household_id=eq.${pA}`, { token: b.token })
   check('B no ve los gastos del espacio Personal de A', Array.isArray(txPersonalByB.data) && txPersonalByB.data.length === 0)
 
@@ -842,7 +843,7 @@ try {
   const txC = await api('/rest/v1/transactions', {
     method: 'POST',
     token: c.token,
-    body: { household_id: hA, kind: 'expense', amount: 7000, occurred_on: '2026-10-08' },
+    body: { household_id: hA, kind: 'expense', category_id: superA, amount: 7000, occurred_on: '2026-10-08' },
     prefer: 'return=representation',
   })
   const txCId = txC.data?.[0]?.id
@@ -905,20 +906,9 @@ try {
   const env = (body, tok = a.token) => rpc('create_envelope', { token: tok, body: { p_space_id: hA, ...body } })
   const envCode = async (body, tok) => (await env(body, tok)).data?.code
 
-  check('[#12] ritmo con share fuera de rango (= 1) → 22023',
-    (await envCode({ p_group_kind: 'variable', p_name: 'E1', p_pace_profile: 'front_loaded', p_pace_share: 1, p_pace_days: 3 })) === '22023')
-  check('[#12] ritmo con days fuera de rango (= 28) → 22023',
-    (await envCode({ p_group_kind: 'variable', p_name: 'E2', p_pace_profile: 'front_loaded', p_pace_share: 0.5, p_pace_days: 28 })) === '22023')
-  check('[#12] ritmo learned aún no permitido → 22023',
-    (await envCode({ p_group_kind: 'variable', p_name: 'E3', p_pace_profile: 'learned' })) === '22023')
   check('[#12] ícono fuera de la lista del front → 22023',
     (await envCode({ p_group_kind: 'variable', p_name: 'E4', p_icon: 'rocket' })) === '22023')
-  const fixedEnv = await env({ p_group_kind: 'fixed', p_name: 'Arriendo', p_icon: 'home', p_pace_profile: 'front_loaded', p_pace_share: 0.5, p_pace_days: 5 })
-  check(
-    '[#12] ritmo en un sobre fixed → se fuerza eventual sin parámetros',
-    fixedEnv.data?.[0]?.pace_profile === 'eventual' && fixedEnv.data[0].pace_share === null && fixedEnv.data[0].pace_days === null,
-    JSON.stringify(fixedEnv.data),
-  )
+  const fixedEnv = await env({ p_group_kind: 'fixed', p_name: 'Arriendo', p_icon: 'home' })
   const dup = await env({ p_group_kind: 'savings', p_name: '  SÚPERMERCADO ' })
   check('[#12] nombre duplicado sin distinguir mayúsculas ni tildes → 22023', dup.data?.code === '22023', JSON.stringify(dup.data))
 
@@ -944,7 +934,7 @@ try {
   check('[#12] B no lista sobres del Personal de A', bListsA.status === 200 && bListsA.data?.length === 0, JSON.stringify(bListsA.data))
   const bUpdEnv = await rpc('update_envelope', {
     token: b.token,
-    body: { p_id: fixedEnv.data?.[0]?.id, p_group_kind: 'variable', p_name: 'x', p_icon: 'cart', p_color: 'orange', p_pace_profile: 'linear', p_pace_share: null, p_pace_days: null },
+    body: { p_id: fixedEnv.data?.[0]?.id, p_group_kind: 'variable', p_name: 'x', p_icon: 'cart', p_color: 'orange' },
   })
   check('[#12] B no edita sobres del hogar de A (P0002)', bUpdEnv.data?.code === 'P0002', JSON.stringify(bUpdEnv.data))
   const bCreateEnv = await rpc('create_envelope', { token: b.token, body: { p_space_id: pA, p_group_kind: 'variable', p_name: 'Colado' } })
@@ -959,7 +949,7 @@ try {
   for (const [fn, body] of [
     ['envelopes', { p_space_id: hA }],
     ['create_envelope', { p_space_id: hA, p_group_kind: 'variable', p_name: 'anon' }],
-    ['update_envelope', { p_id: fixedEnv.data?.[0]?.id, p_group_kind: 'variable', p_name: 'anon', p_icon: 'cart', p_color: 'orange', p_pace_profile: 'linear', p_pace_share: null, p_pace_days: null }],
+    ['update_envelope', { p_id: fixedEnv.data?.[0]?.id, p_group_kind: 'variable', p_name: 'anon', p_icon: 'cart', p_color: 'orange' }],
     ['set_envelope_archived', { p_id: fixedEnv.data?.[0]?.id, p_archived: true }],
     ['seed_default_envelopes', { p_space_id: hA }],
   ]) {
@@ -1060,7 +1050,7 @@ try {
     await api('/rest/v1/transactions', {
       method: 'POST',
       token: a.token,
-      body: { household_id: pA, kind, account_id: accBal?.id, amount, occurred_on: '2026-10-05' },
+      body: { household_id: pA, kind, account_id: accBal?.id, amount, occurred_on: '2026-10-05', ...(kind === 'expense' ? { category_id: superPA } : {}) },
     })
   }
   await api(`/rest/v1/transactions?account_id=eq.${accBal?.id}&amount=eq.999`, {
@@ -1117,6 +1107,108 @@ try {
     fLook[0] === '2026-11-15..2026-12-14' && fLook[1] === '2026-10-15..2026-11-14' && pDperiods.data?.length === 0,
     `${fLook.join(' ')} ${JSON.stringify(pDperiods.data)}`,
   )
+
+  // ── Gastos y Resumen (issue #17, D-031): representativos y casos borde ──────
+  const envRow = (await rpc('envelopes', { token: a.token, body: { p_space_id: hA } })).data?.[0] ?? {}
+  const lineRow = (await rpc('budget_lines', { token: a.token, body: { p_period_id: periodIdA } })).data?.[0] ?? {}
+  check(
+    '[#17] sobres y líneas del presupuesto ya no exponen ritmo (D-031)',
+    Object.keys(envRow).length > 0 && Object.keys(lineRow).length > 0 &&
+      ![...Object.keys(envRow), ...Object.keys(lineRow)].some((k) => k.startsWith('pace')),
+    `${Object.keys(envRow)} | ${Object.keys(lineRow)}`,
+  )
+
+  const tx = (body, tok = a.token) => rpc('create_transaction', { token: tok, body: { p_space_id: hA, p_kind: 'expense', p_occurred_on: '2026-10-15', ...body } })
+  const usageEnv = {}
+  for (const [label, cap, spend] of [['U ok', 1000, 849], ['U near', 1000, 850], ['U lleno', 1000, 1000], ['U over', 1000, 1001], ['U sin tope', 0, 1]]) {
+    const e = (await rpc('create_envelope', { token: a.token, body: { p_space_id: hA, p_group_kind: 'variable', p_name: label } })).data?.[0]
+    usageEnv[label] = e?.id
+    if (cap > 0) await rpc('set_allocation', { token: a.token, body: { p_period_id: periodIdA, p_envelope_id: e?.id, p_amount: cap } })
+    await tx({ p_envelope_id: e?.id, p_amount: spend })
+  }
+  await tx({ p_envelope_id: usageEnv['U ok'], p_amount: 5000, p_occurred_on: '2026-11-15' }) // fuera del período
+  const usage = (await rpc('envelope_usage', { token: a.token, body: { p_period_id: periodIdA } })).data ?? []
+  const st = (label) => usage.find((u) => u.envelope_id === usageEnv[label])
+  check(
+    '[#17] estado en los límites: 84,9 % ok, 85 % near, 100 % near, 100,1 % over, sin tope con gasto over',
+    st('U ok')?.state === 'ok' && st('U near')?.state === 'near' && st('U lleno')?.state === 'near' &&
+      st('U over')?.state === 'over' && st('U over')?.remaining === -1 && st('U sin tope')?.state === 'over',
+    JSON.stringify(Object.keys(usageEnv).map((k) => [k, st(k)?.spent, st(k)?.state])),
+  )
+  check('[#17] un gasto fuera del período no cuenta', st('U ok')?.spent === 849, JSON.stringify(st('U ok')))
+  const ov = (await rpc('period_overview', { token: a.token, body: { p_period_id: periodIdA } })).data?.[0]
+  const sum = (k, pred = () => true) => usage.filter(pred).reduce((acc, u) => acc + u[k], 0)
+  check(
+    '[#17] period_overview cuadra con envelope_usage (totales, disponible ≥ 0, sobres excedidos y por grupo)',
+    ov?.cap_total === sum('cap') && ov.spent_total === sum('spent') && ov.available === Math.max(0, sum('cap') - sum('spent')) &&
+      ov.over_count === usage.filter((u) => u.state === 'over').length && ov.spent_variable === sum('spent', (u) => u.group_kind === 'variable') &&
+      ov.spent_fixed === sum('spent', (u) => u.group_kind === 'fixed') && ov.spent_savings === sum('spent', (u) => u.group_kind === 'savings'),
+    JSON.stringify(ov),
+  )
+
+  await rpc('remove_member', { token: a.token, body: { p_space_id: hA, p_user_id: d.id } })
+  const exPaid = await tx({ p_envelope_id: usageEnv['U ok'], p_amount: 10, p_paid_by: d.id })
+  check('[#17] gasto nuevo pagado por un ex miembro → 22023', exPaid.data?.code === '22023', JSON.stringify(exPaid.data))
+  const otherEnv = await tx({ p_envelope_id: superPA, p_amount: 10 })
+  const archivedEnv = await rpc('create_transaction', {
+    token: a.token,
+    body: { p_space_id: pA, p_kind: 'expense', p_amount: 10, p_envelope_id: seed1.data?.find((e) => e.name === 'Ocio')?.id },
+  })
+  check(
+    '[#17] sobre de otro espacio o archivado → 22023',
+    otherEnv.data?.code === '22023' && archivedEnv.data?.code === '22023',
+    `${JSON.stringify(otherEnv.data)} ${JSON.stringify(archivedEnv.data)}`,
+  )
+  const noEnv = await tx({ p_amount: 10 })
+  check('[#17] gasto sin sobre → 22023', noEnv.data?.code === '22023', JSON.stringify(noEnv.data))
+  const incomeEnv = await tx({ p_kind: 'income', p_amount: 10, p_envelope_id: usageEnv['U ok'] })
+  check('[#17] ingreso con sobre → 22023', incomeEnv.data?.code === '22023', JSON.stringify(incomeEnv.data))
+  const sameAcc = await rpc('create_transaction', {
+    token: a.token,
+    body: { p_space_id: pA, p_kind: 'transfer', p_amount: 10, p_account_id: accBal?.id, p_transfer_account_id: accBal?.id },
+  })
+  check('[#17] transferencia a la misma cuenta → 22023', sameAcc.data?.code === '22023', JSON.stringify(sameAcc.data))
+  const usdNoRate2 = await tx({ p_envelope_id: usageEnv['U ok'], p_amount: 1000, p_currency: 'USD', p_occurred_on: '1990-01-01' })
+  check('[#17] gasto en USD sin tasa → 22023', usdNoRate2.data?.code === '22023', JSON.stringify(usdNoRate2.data))
+  const personalTx = await rpc('create_transaction', {
+    token: a.token,
+    body: { p_space_id: pA, p_kind: 'expense', p_amount: 10, p_envelope_id: superPA, p_paid_by: b.id, p_occurred_on: '2026-10-15' },
+  })
+  check('[#17] en Personal, quien pagó es siempre el dueño (aunque se envíe otro)', personalTx.data?.[0]?.paid_by === a.id, JSON.stringify(personalTx.data))
+
+  const victim = (await tx({ p_envelope_id: usageEnv['U ok'], p_amount: 1 })).data?.[0]
+  const bList = await rpc('transactions', { token: b.token, body: { p_period_id: periodIdA } })
+  const bCreateTx = await tx({ p_envelope_id: usageEnv['U ok'], p_amount: 1 }, b.token)
+  const bUpdTx = await rpc('update_transaction', { token: b.token, body: { p_id: victim?.id, p_kind: 'expense', p_amount: 2, p_envelope_id: usageEnv['U ok'] } })
+  const bDelTx = await rpc('delete_transaction', { token: b.token, body: { p_id: victim?.id } })
+  check(
+    '[#17] B no lista, crea, edita ni borra movimientos del hogar de A (0 filas / 42501 / P0002)',
+    bList.data?.length === 0 && bCreateTx.data?.code === '42501' && bUpdTx.data?.code === 'P0002' && bDelTx.data?.code === 'P0002',
+    `${JSON.stringify(bList.data)} ${JSON.stringify(bCreateTx.data)} ${JSON.stringify(bUpdTx.data)} ${JSON.stringify(bDelTx.data)}`,
+  )
+  const del1 = await rpc('delete_transaction', { token: a.token, body: { p_id: victim?.id } })
+  const del2 = await rpc('delete_transaction', { token: a.token, body: { p_id: victim?.id } })
+  const afterDel = (await rpc('transactions', { token: a.token, body: { p_period_id: periodIdA } })).data ?? []
+  const okAfter = (await rpc('envelope_usage', { token: a.token, body: { p_period_id: periodIdA } })).data?.find((u) => u.envelope_id === usageEnv['U ok'])
+  check(
+    '[#17] borrado lógico: sale de la lista y del gastado; borrar dos veces → P0002',
+    del1.status < 300 && del2.data?.code === 'P0002' && afterDel.every((t) => t.id !== victim?.id) && okAfter?.spent === 849,
+    `${del1.status} ${JSON.stringify(del2.data)} ${okAfter?.spent}`,
+  )
+
+  const anonTx = []
+  for (const [fn, body] of [
+    ['transactions', { p_period_id: periodIdA }],
+    ['create_transaction', { p_space_id: hA, p_kind: 'expense', p_amount: 1 }],
+    ['update_transaction', { p_id: victim?.id, p_kind: 'expense', p_amount: 1 }],
+    ['delete_transaction', { p_id: victim?.id }],
+    ['envelope_usage', { p_period_id: periodIdA }],
+    ['period_overview', { p_period_id: periodIdA }],
+  ]) {
+    const r = await rpc(fn, { body })
+    if (r.data?.code !== '42501') anonTx.push(`${fn}: ${r.status}`)
+  }
+  check('[#17] anónimo no ejecuta ninguna función de movimientos ni del resumen (42501)', anonTx.length === 0, anonTx.join(' | '))
 
   // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
   const signup = await api('/auth/v1/signup', {
