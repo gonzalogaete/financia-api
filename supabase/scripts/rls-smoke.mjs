@@ -11,7 +11,8 @@
 // Cubre: hogares y miembros (Finan-008), el núcleo del presupuesto (Finan-013) y la API pública
 // del esquema api (issue #1: me, my_households, create_household, login solo Google) y los
 // espacios Personal y Hogar (issue #3, D-030), las cuentas por espacio (issue #5) y la gestión
-// del hogar (issue #9) y los sobres (issue #12). Desde el #9: máx. 20 casos borde por ticket.
+// del hogar (issue #9), los sobres (issue #12) y el presupuesto del mes (issue #14).
+// Desde el #9: máx. 20 casos borde por ticket.
 
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
 if (!url || !pub || !secret) {
@@ -966,6 +967,129 @@ try {
     if (r.data?.code !== '42501') anonEnv.push(`${fn}: ${r.status}`)
   }
   check('[#12] anónimo no ejecuta ninguna función de sobres (42501)', anonEnv.length === 0, anonEnv.join(' | '))
+
+  // ── Presupuesto del mes (issue #14): solo casos borde ────────────────────────
+  await rpc('set_pay_rule', {
+    token: a.token,
+    body: { p_space_id: pA, p_rule: 'last_business_day', p_day: null, p_label: 'Sueldo', p_expected_amount: 1500000 },
+  })
+  const periodOf = async (space, date, tok = a.token) => (await rpc('period_for', { token: tok, body: { p_space_id: space, p_date: date } })).data?.[0]
+  const incomesOf = async (periodId, tok = a.token) => (await rpc('period_incomes', { token: tok, body: { p_period_id: periodId } })).data
+  const pOct = await periodOf(pA, '2026-10-10')
+  const incOct = await incomesOf(pOct?.id)
+  check(
+    '[#14] pago en la ventana de anticipación: el último hábil de sep (30-sep) financia octubre',
+    pOct?.starts_on === '2026-10-01' && pOct.ends_on === '2026-10-31' && pOct.day_index === 10 && pOct.prev_starts_on === '2026-09-01' &&
+      pOct.next_starts_on === '2026-11-01' && incOct?.length === 1 && incOct[0].expected_on === '2026-09-30',
+    `${JSON.stringify(pOct)} ${JSON.stringify(incOct)}`,
+  )
+  const incNov = await incomesOf((await periodOf(pA, '2026-11-10'))?.id)
+  check('[#14] último día hábil de oct-2026 (31 sábado y feriado) → 30-oct', incNov?.[0]?.expected_on === '2026-10-30', JSON.stringify(incNov))
+  const incJan = await incomesOf((await periodOf(pA, '2027-01-10'))?.id)
+  check('[#14] último día hábil de dic-2026 (31 jueves feriado bancario) → 30-dic, financia enero', incJan?.[0]?.expected_on === '2026-12-30', JSON.stringify(incJan))
+
+  const cyc = await rpc('update_cycle', { token: a.token, body: { p_space_id: hA, p_cycle_start_day: 28, p_income_lookahead_days: 0 } })
+  const feb28 = await periodOf(hA, '2027-02-28')
+  const feb27 = await periodOf(hA, '2027-02-27')
+  check(
+    '[#14] ciclo 28 en febrero: 28-feb–27-mar (28 días) y el anterior 28-ene–27-feb (31 días)',
+    cyc.status === 200 && feb28?.starts_on === '2027-02-28' && feb28.ends_on === '2027-03-27' && feb28.days_total === 28 &&
+      feb27?.starts_on === '2027-01-28' && feb27.ends_on === '2027-02-27' && feb27.days_total === 31,
+    `${JSON.stringify(feb28)} ${JSON.stringify(feb27)}`,
+  )
+  const cycNotOwner = await rpc('update_cycle', { token: d.token, body: { p_space_id: hA, p_cycle_start_day: 5, p_income_lookahead_days: 3 } })
+  check('[#14] un no-owner cambia el ciclo → 42501', cycNotOwner.data?.code === '42501', JSON.stringify(cycNotOwner.data))
+  const cyc29 = await rpc('update_cycle', { token: a.token, body: { p_space_id: hA, p_cycle_start_day: 29, p_income_lookahead_days: 3 } })
+  check('[#14] día de ciclo 29 → 22023', cyc29.data?.code === '22023', JSON.stringify(cyc29.data))
+
+  const superPA = seed1.data?.find((e) => e.name === 'Supermercado')?.id
+  const setAlloc = (env, amount, period = pOct?.id, tok = a.token) =>
+    rpc('set_allocation', { token: tok, body: { p_period_id: period, p_envelope_id: env, p_amount: amount } })
+  const allocOther = await setAlloc(superA, 1000)
+  check('[#14] asignar en un sobre de otro espacio → 22023', allocOther.data?.code === '22023', JSON.stringify(allocOther.data))
+  await rpc('set_envelope_archived', { token: a.token, body: { p_id: seed1.data?.find((e) => e.name === 'Ocio')?.id, p_archived: true } })
+  const allocArchived = await setAlloc(seed1.data?.find((e) => e.name === 'Ocio')?.id, 1000)
+  check('[#14] asignar en un sobre archivado → 22023', allocArchived.data?.code === '22023', JSON.stringify(allocArchived.data))
+  const allocNeg = await setAlloc(superPA, -1)
+  check('[#14] monto negativo → 22023', allocNeg.data?.code === '22023', JSON.stringify(allocNeg.data))
+
+  await setAlloc(superPA, 400000)
+  await rpc('confirm_income', { token: a.token, body: { p_income_id: incOct?.[0]?.id, p_received_amount: 1490000, p_received_on: '2026-09-29' } })
+  await rpc('upsert_income', { token: a.token, body: { p_period_id: pOct?.id, p_label: 'Bono', p_expected_amount: 100000 } })
+  const sumOct = (await rpc('budget_summary', { token: a.token, body: { p_period_id: pOct?.id } })).data?.[0]
+  check(
+    '[#14] Por asignar = confirmado (otra fecha, mismo período) + esperado − asignado',
+    sumOct?.income_confirmed === 1490000 && sumOct.income_expected === 100000 && sumOct.allocated === 400000 && sumOct.unassigned === 1190000,
+    JSON.stringify(sumOct),
+  )
+  await setAlloc(superPA, 0)
+  const lineAfter0 = (await rpc('budget_lines', { token: a.token, body: { p_period_id: pOct?.id } })).data?.find((l) => l.envelope_id === superPA)
+  const sumAfter0 = (await rpc('budget_summary', { token: a.token, body: { p_period_id: pOct?.id } })).data?.[0]
+  check('[#14] asignar 0 elimina la asignación (línea en 0)', lineAfter0?.allocated === 0 && sumAfter0?.allocated === 0, JSON.stringify(lineAfter0))
+
+  const dupIncome = await rpc('upsert_income', { token: a.token, body: { p_period_id: pOct?.id, p_label: 'Bono', p_expected_amount: 1 } })
+  check('[#14] ingreso duplicado (misma persona y etiqueta) → 22023', dupIncome.data?.code === '22023', JSON.stringify(dupIncome.data))
+  const bonoId = (await incomesOf(pOct?.id))?.find((i) => i.label === 'Bono')?.id
+  const movedBono = await rpc('confirm_income', {
+    token: a.token,
+    body: { p_income_id: bonoId, p_received_amount: 120000, p_received_on: '2026-11-28', p_move_period: true },
+  })
+  const decIncomes = await incomesOf((await periodOf(pA, '2026-12-10'))?.id)
+  check(
+    '[#14] confirmar con p_move_period mueve al período que financia la fecha (28-nov + 5 → diciembre)',
+    movedBono.status === 200 && decIncomes?.some((i) => i.id === bonoId && i.status === 'confirmed'),
+    `${movedBono.status} ${JSON.stringify(movedBono.data)}`,
+  )
+
+  const bSum = await rpc('budget_summary', { token: b.token, body: { p_period_id: pOct?.id } })
+  const bInc = await rpc('period_incomes', { token: b.token, body: { p_period_id: pOct?.id } })
+  const bAlloc = await setAlloc(superPA, 1, pOct?.id, b.token)
+  check(
+    '[#14] B no ve ni asigna en el período del Personal de A (0 filas / P0002)',
+    bSum.data?.length === 0 && bInc.data?.length === 0 && bAlloc.data?.code === 'P0002',
+    `${JSON.stringify(bSum.data)} ${JSON.stringify(bInc.data)} ${JSON.stringify(bAlloc.data)}`,
+  )
+  const bPeriod = await rpc('period_for', { token: b.token, body: { p_space_id: pA } })
+  check('[#14] B no crea períodos en el espacio de A (42501)', bPeriod.data?.code === '42501', JSON.stringify(bPeriod.data))
+
+  const accBal = (await rpc('create_account', {
+    token: a.token,
+    body: { p_space_id: pA, p_type: 'debit', p_name: 'Corriente', p_institution_id: 'bci', p_initial_balance: 100000 },
+  })).data?.[0]
+  for (const [kind, amount] of [['income', 50000], ['expense', 20000], ['expense', 999]]) {
+    await api('/rest/v1/transactions', {
+      method: 'POST',
+      token: a.token,
+      body: { household_id: pA, kind, account_id: accBal?.id, amount, occurred_on: '2026-10-05' },
+    })
+  }
+  await api(`/rest/v1/transactions?account_id=eq.${accBal?.id}&amount=eq.999`, {
+    method: 'PATCH',
+    token: a.token,
+    body: { deleted_at: new Date().toISOString() },
+  })
+  const bal = (await rpc('accounts', { token: a.token, body: { p_space_id: pA } })).data?.find((x) => x.id === accBal?.id)
+  check('[#14] balance = inicial + ingresos − gastos, sin movimientos borrados', bal?.balance === 130000, JSON.stringify(bal))
+
+  const anonBudget = []
+  for (const [fn, body] of [
+    ['period_for', { p_space_id: pA }],
+    ['budget_summary', { p_period_id: pOct?.id }],
+    ['budget_lines', { p_period_id: pOct?.id }],
+    ['set_allocation', { p_period_id: pOct?.id, p_envelope_id: superPA, p_amount: 1 }],
+    ['period_incomes', { p_period_id: pOct?.id }],
+    ['upsert_income', { p_period_id: pOct?.id }],
+    ['confirm_income', { p_income_id: bonoId, p_received_amount: 1, p_received_on: '2026-10-01' }],
+    ['unconfirm_income', { p_income_id: bonoId }],
+    ['delete_income', { p_income_id: bonoId }],
+    ['pay_rules', { p_space_id: pA }],
+    ['set_pay_rule', { p_space_id: pA, p_rule: 'variable', p_day: null, p_label: 'x', p_expected_amount: 1 }],
+    ['update_cycle', { p_space_id: pA, p_cycle_start_day: 1, p_income_lookahead_days: 0 }],
+  ]) {
+    const r = await rpc(fn, { body })
+    if (r.data?.code !== '42501') anonBudget.push(`${fn}: ${r.status}`)
+  }
+  check('[#14] anónimo no ejecuta ninguna función del presupuesto (42501)', anonBudget.length === 0, anonBudget.join(' | '))
 
   // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
   const signup = await api('/auth/v1/signup', {
