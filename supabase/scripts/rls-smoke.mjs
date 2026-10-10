@@ -1091,6 +1091,33 @@ try {
   }
   check('[#14] anónimo no ejecuta ninguna función del presupuesto (42501)', anonBudget.length === 0, anonBudget.join(' | '))
 
+  // period_funded_by con ciclo distinto de 1 (hA quedó con ciclo 28 y anticipación 0)
+  const funded = async (space, date, tok = a.token) => {
+    const r = (await rpc('period_funded_by', { token: tok, body: { p_space_id: space, p_date: date } })).data?.[0]
+    return r ? `${r.starts_on}..${r.ends_on}` : JSON.stringify(r)
+  }
+  const fTransition = await funded(hA, '2026-11-05')
+  check(
+    '[#14] period_funded_by ciclo 28 tras un período existente 1–31 oct → 01-nov–27-nov (no pisa el existente)',
+    fTransition === '2026-11-01..2026-11-27',
+    fTransition,
+  )
+  const fExisting = [await funded(hA, '2026-10-30'), await funded(hA, '2027-02-27')]
+  check(
+    '[#14] period_funded_by devuelve el período existente si lo hay (1–31 oct; 28-ene–27-feb)',
+    fExisting[0] === '2026-10-01..2026-10-31' && fExisting[1] === '2027-01-28..2027-02-27',
+    fExisting.join(' '),
+  )
+  const pD = (await rpc('me', { token: d.token })).data?.[0]?.personal_space_id
+  await rpc('update_cycle', { token: d.token, body: { p_space_id: pD, p_cycle_start_day: 15, p_income_lookahead_days: 5 } })
+  const fLook = [await funded(pD, '2026-11-12', d.token), await funded(pD, '2026-11-09', d.token)]
+  const pDperiods = await api(`/rest/v1/budget_periods?select=id&household_id=eq.${pD}`, { key: secret })
+  check(
+    '[#14] period_funded_by ciclo 15 y anticipación 5: 12-nov → 15-nov–14-dic, 09-nov → 15-oct–14-nov, sin crear períodos',
+    fLook[0] === '2026-11-15..2026-12-14' && fLook[1] === '2026-10-15..2026-11-14' && pDperiods.data?.length === 0,
+    `${fLook.join(' ')} ${JSON.stringify(pDperiods.data)}`,
+  )
+
   // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
   const signup = await api('/auth/v1/signup', {
     method: 'POST',
