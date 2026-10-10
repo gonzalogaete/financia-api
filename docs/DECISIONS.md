@@ -101,7 +101,7 @@ Reglas:
 - **Ajuste:** el segundo miembro del hogar se llama **Ayleen** (no "Pareja") en la maqueta y en los datos de ejemplo.
 
 ### D-018 — "Libre después de lo obligatorio" y ritmo por perfil de sobre
-- **Fecha:** 2026-10-08 · **Estado:** Firme
+- **Fecha:** 2026-10-08 · **Estado:** Superada por D-031 (se mantiene solo la dona de distribución)
 - **Revisa:** la parte de ritmo y proyección de D-008 (el resto de D-008 sigue vigente).
 - **Contexto (Gonzalo):** un ritmo diario lineal no sirve, porque a principio de mes se paga casi todo. Uno se mueve con lo que queda después de pagar lo obligatorio. También pidió un gráfico de la distribución total que se lea más rápido que las barras.
 - **Decisión:**
@@ -220,3 +220,14 @@ Reglas:
   6. **Cuentas:** viven en el espacio de su dueño. Las individuales (por ejemplo, una CuentaRUT) van en Personal; las conjuntas o la caja del hogar, en el Hogar.
   7. Se retiran el "sobre personal privado dentro del hogar" y los movimientos privados en el hogar (D-024, puntos 1 a 3): el Hogar solo tiene lo compartido.
 - **Razón:** seguimiento completo de las finanzas personales sin duplicar el modelo, y con el mismo aislamiento por RLS (el espacio personal tiene un solo miembro).
+
+### D-031 — Sin pronóstico de gastos: sobres con tope y barra de gastado; Resumen como primera pestaña
+- **Fecha:** 2026-10-10 · **Estado:** Firme
+- **Revisa:** D-018 (ritmo por perfil, esperado del día y proyección).
+- **Contexto (Gonzalo):** "habíamos eliminado el proceso de pronosticar gastos, por lo que los sobres no deben tener presupuestado % ni al inicio ni en días… solo serán sobres con un tope máximo de gasto y deben tener una barra que indique cuánto hemos gastado de este sobre y el total debe moverse en base a estos gastos".
+- **Decisión:**
+  1. Un sobre = nombre, grupo, ícono, color y **tope del período** (la asignación). No hay ritmo, perfil, porcentaje ni días, ni marcador de "esperado", ni proyección al cierre.
+  2. Cada sobre muestra una **barra de gastado contra tope** (ok, cerca del tope, excedido). El total del espacio se mueve con los gastos.
+  3. La **primera pestaña es Resumen**: totales con gráficos (dona de distribución y barras por sobre) y un **acceso rápido para agregar un gasto a un sobre**.
+  4. La maqueta v1 está desactualizada en estos puntos; se actualiza la pantalla Resumen antes de construirla.
+- **Impacto:** se retiran del backend y del frontend `pace_profile`, `pace_share` y `pace_days`.

@@ -33,6 +33,10 @@ Logins y accesos, tokens, el CRUD, los cálculos de negocio y la API que consume
 8. Antes de cada `config push`, revisar `config diff`.
 9. Secretos solo en `.env` local o en secrets de Supabase o de CI; nunca impresos, nunca en git.
 
+## Antes de cada tarea (obligatorio)
+
+Lee `docs/HOW_WE_WORK.md` y `docs/LESSONS.md` (lecciones y REGLAS). Un error ya registrado que se repite es inaceptable. En particular: nunca silenciar `git push` y verificar con `git ls-remote` (L-004); commits con `git commit -F` sin BOM (L-003, L-009); chequeo de secretos antes y separado del commit (L-006).
+
 ## Tests: máximo 20 por ticket, solo casos borde
 
 Gonzalo (QA) prueba a mano el funcionamiento estándar. Los tests automáticos de cada ticket son **como máximo 20** y cubren **casos borde**: validaciones, aislamiento entre espacios y hogares, redondeo de montos, fechas límite y errores de la API. No repitas en tests el flujo normal que Gonzalo va a probar.
