@@ -10,7 +10,8 @@
 // Se complementa con pgTAP en Finan-009; se mantiene como verificación end-to-end vía la API.
 // Cubre: hogares y miembros (Finan-008), el núcleo del presupuesto (Finan-013) y la API pública
 // del esquema api (issue #1: me, my_households, create_household, login solo Google) y los
-// espacios Personal y Hogar (issue #3, D-030) y las cuentas por espacio (issue #5).
+// espacios Personal y Hogar (issue #3, D-030), las cuentas por espacio (issue #5) y la gestión
+// del hogar (issue #9; desde aquí, máx. 20 casos borde por ticket).
 
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
 if (!url || !pub || !secret) {
@@ -755,6 +756,149 @@ try {
     const r = await rpc(fn, { body })
     check(`anónimo no ejecuta api.${fn}()`, r.status >= 400 && r.data?.code === '42501', `${r.status} ${JSON.stringify(r.data)}`)
   }
+
+  // ── Gestión del hogar (issue #9): solo casos borde (máx. 20, CLAUDE.md) ──────
+  const d = await createUser('d')
+  const invite = async () => (await rpc('create_invite', { token: a.token, body: { p_space_id: hA } })).data?.[0]
+  const accept = (tok, token) => rpc('accept_invite', { token: tok, body: { p_token: token } })
+
+  const inv1 = await invite()
+  const preview = await rpc('invite_preview', { token: d.token, body: { p_token: inv1?.token } })
+  check(
+    '[#9] invite_preview expone solo nombre del hogar, invitador, vencimiento y estado',
+    JSON.stringify(Object.keys(preview.data?.[0] ?? {})) === '["household_name","inviter_name","expires_at","status"]' &&
+      preview.data[0].status === 'pending',
+    JSON.stringify(preview.data),
+  )
+  await accept(d.token, inv1?.token) // (setup) D se une al hogar de A
+  const used = await accept(b.token, inv1?.token)
+  check('[#9] token usado → P0001', used.data?.code === 'P0001' && used.data?.message === 'La invitación ya fue usada', JSON.stringify(used.data))
+
+  const inv2 = await invite()
+  await rpc('revoke_invite', { token: a.token, body: { p_invite_id: inv2?.invite_id } })
+  const revoked = await accept(b.token, inv2?.token)
+  check('[#9] token revocado → P0001', revoked.data?.code === 'P0001' && revoked.data?.message === 'La invitación fue revocada', JSON.stringify(revoked.data))
+
+  const inv3 = await invite()
+  await api(`/rest/v1/household_invites?id=eq.${inv3?.invite_id}`, {
+    method: 'PATCH',
+    key: secret,
+    body: { expires_at: new Date(Date.now() - 60_000).toISOString() },
+  })
+  const expired = await accept(b.token, inv3?.token)
+  check('[#9] token vencido → P0001', expired.data?.code === 'P0001' && expired.data?.message === 'La invitación venció', JSON.stringify(expired.data))
+
+  const inv4 = await invite()
+  const otherHome = await accept(b.token, inv4?.token)
+  check(
+    '[#9] aceptar estando ya en otro hogar → P0001',
+    otherHome.data?.code === 'P0001' && otherHome.data?.message === 'Ya perteneces a un hogar',
+    JSON.stringify(otherHome.data),
+  )
+
+  const cInvites = await rpc('create_invite', { token: c.token, body: { p_space_id: hA } })
+  check('[#9] un miembro que no es owner no invita (42501)', cInvites.data?.code === '42501', JSON.stringify(cInvites.data))
+  const cRemoves = await rpc('remove_member', { token: c.token, body: { p_space_id: hA, p_user_id: d.id } })
+  check('[#9] un miembro que no es owner no quita (42501)', cRemoves.data?.code === '42501', JSON.stringify(cRemoves.data))
+
+  const hashRead = await api(`/rest/v1/household_invites?select=token_hash&household_id=eq.${hA}`, { token: a.token })
+  const listed = await rpc('list_invites', { token: a.token, body: { p_space_id: hA } })
+  check(
+    '[#9] el hash nunca se expone (sin grant de lectura; list_invites sin token ni hash)',
+    hashRead.status >= 400 && hashRead.data?.code === '42501' &&
+      listed.data?.length > 0 && listed.data.every((r) => !('token' in r) && !('token_hash' in r)),
+    `${hashRead.status} ${JSON.stringify(hashRead.data)}`,
+  )
+
+  for (let i = 0; i < 4; i++) await invite() // inv4 + 4 = 5 pendientes
+  const sixth = await rpc('create_invite', { token: a.token, body: { p_space_id: hA } })
+  check('[#9] 6.ª invitación pendiente → P0001', sixth.data?.code === 'P0001', JSON.stringify(sixth.data))
+
+  const onPersonal = []
+  for (const [fn, body] of [
+    ['update_household', { p_space_id: pA, p_name: 'X' }],
+    ['create_invite', { p_space_id: pA }],
+    ['list_invites', { p_space_id: pA }],
+    ['remove_member', { p_space_id: pA, p_user_id: b.id }],
+    ['leave_household', { p_space_id: pA }],
+    ['transfer_ownership', { p_space_id: pA, p_user_id: b.id }],
+  ]) {
+    const r = await rpc(fn, { token: a.token, body })
+    if (r.data?.code !== '22023') onPersonal.push(`${fn}: ${r.status} ${JSON.stringify(r.data)}`)
+  }
+  check('[#9] las funciones de gestión sobre un espacio personal → 22023', onPersonal.length === 0, onPersonal.join(' | '))
+
+  const removeSelf = await rpc('remove_member', { token: a.token, body: { p_space_id: hA, p_user_id: a.id } })
+  check('[#9] el owner no se quita a sí mismo (22023)', removeSelf.data?.code === '22023', JSON.stringify(removeSelf.data))
+  const ownerLeaves = await rpc('leave_household', { token: a.token, body: { p_space_id: hA } })
+  check(
+    '[#9] el owner no sale si quedan otros miembros (P0001)',
+    ownerLeaves.data?.code === 'P0001' && ownerLeaves.data?.message === 'Transfiere la propiedad antes de salir del hogar',
+    JSON.stringify(ownerLeaves.data),
+  )
+
+  // C registra un gasto que pagó y luego es quitado.
+  const txC = await api('/rest/v1/transactions', {
+    method: 'POST',
+    token: c.token,
+    body: { household_id: hA, kind: 'expense', amount: 7000, occurred_on: '2026-10-08' },
+    prefer: 'return=representation',
+  })
+  const txCId = txC.data?.[0]?.id
+  await rpc('remove_member', { token: a.token, body: { p_space_id: hA, p_user_id: c.id } })
+  const cSpaces = await rpc('my_spaces', { token: c.token })
+  const cAccounts = await rpc('accounts', { token: c.token, body: { p_space_id: hA, p_include_archived: true } })
+  const cTx = await api(`/rest/v1/transactions?select=id&household_id=eq.${hA}`, { token: c.token })
+  check(
+    '[#9] un miembro quitado deja de ver el hogar de inmediato (espacios, cuentas y movimientos)',
+    cSpaces.data?.length === 1 && cSpaces.data[0].kind === 'personal' && cAccounts.data?.length === 0 && cTx.data?.length === 0,
+    `${JSON.stringify(cSpaces.data)} ${JSON.stringify(cAccounts.data)} ${JSON.stringify(cTx.data)}`,
+  )
+  const histTx = await api(`/rest/v1/transactions?select=paid_by&id=eq.${txCId}`, { token: a.token })
+  const histName = await api(`/rest/v1/profiles?select=display_name&id=eq.${c.id}`, { token: a.token })
+  const histAcc = await rpc('accounts', { token: a.token, body: { p_space_id: hA } })
+  check(
+    '[#9] su historial se conserva (gasto pagado y nombre visibles) y su cuenta pasa a conjunta',
+    histTx.data?.[0]?.paid_by === c.id && histName.data?.[0]?.display_name === 'Smoke c' &&
+      histAcc.data?.find((x) => x.id === accCredit.data?.[0]?.id)?.owner_id === null,
+    `${JSON.stringify(histTx.data)} ${JSON.stringify(histName.data)}`,
+  )
+
+  const pendingNow = await rpc('list_invites', { token: a.token, body: { p_space_id: hA } })
+  await rpc('revoke_invite', { token: a.token, body: { p_invite_id: pendingNow.data?.find((x) => x.status === 'pending')?.id } })
+  const back = await accept(c.token, (await invite())?.token)
+  const cTxBack = await api(`/rest/v1/transactions?select=id&id=eq.${txCId}`, { token: c.token })
+  check(
+    '[#9] quien salió vuelve con una invitación nueva y recupera su historial',
+    back.status === 200 && back.data?.[0]?.role === 'member' && cTxBack.data?.length === 1,
+    `${back.status} ${JSON.stringify(back.data)}`,
+  )
+
+  const soleLeaves = await rpc('leave_household', { token: b.token, body: { p_space_id: hB } })
+  const bSpaces = await rpc('my_spaces', { token: b.token })
+  const hBrow = await api(`/rest/v1/households?select=deleted_at&id=eq.${hB}`, { key: secret })
+  check(
+    '[#9] el único miembro sale y el hogar desaparece (borrado lógico)',
+    soleLeaves.status < 300 && bSpaces.data?.every?.((x) => x.id !== hB) && hBrow.data?.[0]?.deleted_at !== null,
+    `${soleLeaves.status} ${JSON.stringify(soleLeaves.data)} ${JSON.stringify(hBrow.data)}`,
+  )
+
+  const anonMgmt = []
+  for (const [fn, body] of [
+    ['update_household', { p_space_id: hA, p_name: 'X' }],
+    ['create_invite', { p_space_id: hA }],
+    ['list_invites', { p_space_id: hA }],
+    ['revoke_invite', { p_invite_id: inv4?.invite_id }],
+    ['invite_preview', { p_token: inv4?.token }],
+    ['accept_invite', { p_token: inv4?.token }],
+    ['remove_member', { p_space_id: hA, p_user_id: d.id }],
+    ['leave_household', { p_space_id: hA }],
+    ['transfer_ownership', { p_space_id: hA, p_user_id: d.id }],
+  ]) {
+    const r = await rpc(fn, { body })
+    if (r.data?.code !== '42501') anonMgmt.push(`${fn}: ${r.status}`)
+  }
+  check('[#9] anónimo no ejecuta ninguna función de gestión (42501)', anonMgmt.length === 0, anonMgmt.join(' | '))
 
   // ── Login solo con Google (D-027): el proveedor de correo está desactivado ──
   const signup = await api('/auth/v1/signup', {
