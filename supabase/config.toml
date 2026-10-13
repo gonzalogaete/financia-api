@@ -165,7 +165,9 @@ site_url = "http://localhost:5173"
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 additional_redirect_urls = [
   "http://localhost:5173",
+  "http://localhost:5173/**",
   "http://127.0.0.1:5173",
+  "http://127.0.0.1:5173/**",
   "https://develop.financia-bp3.pages.dev",
   "https://develop.financia-bp3.pages.dev/**",
 ]
@@ -190,7 +192,7 @@ enable_manual_linking = false
 minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
-password_requirements = ""
+password_requirements = "letters_digits"
 
 # Configure passkey sign-ins.
 # [auth.passkey]
@@ -226,9 +228,9 @@ web3 = 30
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.
-# Financia (D-027): solo Google. En el proyecto remoto esto desactiva el proveedor de correo completo
-# (registro e inicio de sesión con correo/contraseña). No tocar [auth] enable_signup: lo usa Google.
-enable_signup = false
+# Financia (D-033): Google y correo con clave. Con la confirmación de correo activa, Supabase vincula
+# Google y clave sobre la misma persona solo si el correo está verificado.
+enable_signup = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
@@ -254,10 +256,15 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# Plantillas en español (capa 1). En el plan Free, Supabase no permite cambiarlas con su envío por
+# defecto: se activan cuando haya SMTP propio (pendiente con Gonzalo).
+# [auth.email.template.confirmation]
+# subject = "Confirma tu correo en Financia"
+# content_path = "./supabase/templates/confirmation.html"
+#
+# [auth.email.template.recovery]
+# subject = "Recupera tu clave de Financia"
+# content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]

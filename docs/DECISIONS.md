@@ -185,7 +185,7 @@ Reglas:
 - **Razón:** entregas pequeñas que Gonzalo puede probar una a una, en vez de una gran entrega imposible de revisar al final.
 
 ### D-027 — Login solo con Google (sin magic link)
-- **Fecha:** 2026-10-08 · **Estado:** Firme
+- **Fecha:** 2026-10-08 · **Estado:** Superada por D-033
 - **Revisa:** D-005 (que incluía magic link por correo).
 - **Contexto (Gonzalo):** "el login no usará magic link. Solo google".
 - **Decisión:** el único método de acceso es Google OAuth. El proveedor de correo de Supabase se desactiva (`[auth.email] enable_signup = false`) en dev y prod, para que no quede habilitado un método que no se usa. Apple sigue diferido (D-005).
@@ -204,7 +204,7 @@ Reglas:
 - **Razón:** frontend delgado; una sola implementación de las reglas y los cálculos, protegida por la RLS; costo USD 0 (PostgREST viene incluido).
 
 ### D-029 — Dos repos y un equipo de agentes
-- **Fecha:** 2026-10-09 · **Estado:** Firme
+- **Fecha:** 2026-10-09 · **Estado:** Superada por D-034
 - **Decisión:** `gonzalogaete/financia-app` (PWA, maqueta, deploy a Cloudflare; es el repo original renombrado) y `gonzalogaete/financia-api` (Supabase y la documentación de producto en `docs/`). Equipo: Claude como PM (especifica, crea issues, revisa PRs y hace merge), agentes `dev-front` y `dev-back`, y Gonzalo como QA. El trabajo vive en GitHub Issues de cada repo, sin tablero. Ramas `feat/<issue>-<slug>` y PR a `develop`; nada se mergea sin la aprobación de QA.
 - **Razón:** contexto acotado por rol y fin del desorden de tickets en archivos.
 ### D-030 — Espacio Personal y espacio Hogar
@@ -231,3 +231,30 @@ Reglas:
   3. La **primera pestaña es Resumen**: totales con gráficos (dona de distribución y barras por sobre) y un **acceso rápido para agregar un gasto a un sobre**.
   4. La maqueta v1 está desactualizada en estos puntos; se actualiza la pantalla Resumen antes de construirla.
 - **Impacto:** se retiran del backend y del frontend `pace_profile`, `pace_share` y `pace_days`.
+
+### D-032 — Modelo canónico de Metodología; reconstrucción por capas
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-022/D-028 (los cálculos siguen en `api`), D-030 (puntos 4 y 5), D-031 (se mantiene: sin pronóstico).
+- **Contexto (Gonzalo):** "estamos trabajando cada módulo como aislado". Comparó el esquema con el diseño de `proyectos/Metodologia` (25 tablas, 262 comprobaciones).
+- **Decisión:**
+  1. Se adopta ese modelo como canónico, adaptado a Supabase. Solo `transactions` guarda hechos; saldos, avance y exigencia se calculan. Lo que se define una vez se versiona (montos fijos, reparto, sueldo).
+  2. **Espacios:** Personal y Hogar como el mismo tenant (`households.kind`, D-030), en lugar de `household_id` nulo. Roles del Hogar: **owner y editor** (sin viewer).
+  3. **Gastos del hogar:** se pagan desde la **cuenta conjunta del hogar**, financiada con aportes. Un aporte son dos transacciones unidas: salida personal y entrada al hogar. Se retiran "pagó X", el balance entre miembros y `settlements`.
+  4. **Privacidad:** cada miembro ve **cuánto aporta cada uno**, nunca el sueldo ni qué porcentaje del sueldo representa.
+  5. **Período:** mes calendario (`YYYY-MM`). Se retiran `cycle_start_day`, `income_lookahead_days` y las reglas de pago.
+  6. **Solo Chile y solo CLP:** sin país ni moneda por usuario. USD y UF solo como conversión, con tasas de la CMF.
+  7. **Reconstrucción desde cero** (no había datos reales): una migración base por capa. Orden: 1) identidad, espacios e invitaciones; 2) cuentas y sobres; 3) transacciones; 4) hogar, reparto y aportes; 5) automatización, recurrentes y metas. Se conservan los usuarios de Auth y su Hogar.
+- **Razón:** un modelo integrado en vez de módulos que no se hablan; las pruebas de Metodología sirven de especificación.
+
+### D-033 — Acceso con Google y con correo y clave
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-027 (solo Google).
+- **Decisión:** Google y correo con clave, con confirmación de correo obligatoria y clave de 8+ caracteres con letras y números. Quien entró con Google puede crear una clave desde Ajustes. Supabase vincula ambos métodos sobre la misma persona cuando el correo está verificado.
+- **Pendiente:** con el envío por defecto de Supabase (plan Free), los correos solo llegan a miembros de la organización (unos 2 por hora) y las plantillas no se pueden cambiar. Para Ayleen y la familia hace falta SMTP propio (por ejemplo, Gmail con clave de aplicación, sin costo).
+
+### D-034 — Sin agentes: el PM desarrolla en su sesión
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-029 (equipo de agentes).
+- **Contexto (Gonzalo):** "veo que los agentes gastan muchos tokens, así que vamos a cambiar la metodología".
+- **Decisión:** Claude es PM y desarrolla el backend y el frontend de cada capa en una sola sesión, sin subagentes. Gonzalo es QA. Se mantienen los dos repos, una rama por capa y PR a `develop`, que se mergea con la aprobación de QA.
+- **Razón:** cada agente partía de cero y releía todo el contexto; el PM ya lo tiene.
