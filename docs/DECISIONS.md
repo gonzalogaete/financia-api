@@ -296,3 +296,39 @@ Reglas:
   3. **Apartar** marca dinero que sigue en tus cuentas (opcionalmente en cuál: la cuenta muestra cuánto de su saldo está apartado); **usar** lo descuenta, sin pasar de lo apartado.
   4. **Pozo del Hogar:** en una meta del Hogar cada miembro aparta lo suyo; se ve el total y cuánto lleva cada uno (no la cuenta de origen del otro). Juntar el dinero no exige una cuenta.
   5. **Proyección:** con objetivo, "con $X al mes llegas en N meses (mes)", "para llegar a tiempo necesitas $Y al mes" y, con 3 meses de historia, el ritmo real. Sin objetivo: el ritmo y, con fecha, cuánto tendrán entonces.
+
+### D-038 — Capa 5: aportes al Hogar (cierra el MVP)
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-032 (reglas 3 a 7). Tablas canónicas `household_shares`, `household_contributions` y `contribution_outflows`; `envelopes.kind = 'contribution_out'`.
+- **Decisión:**
+  1. **Lo que el Hogar necesita al mes** = lo asignado a sus sobres "gasto fijo del hogar" (`is_mandatory`, en CLP o UF).
+  2. **Reparto por versión:** cada miembro acepta la propuesta o fija su %. La propuesta reparte lo no fijado en proporción a los sueldos del mes; si falta alguno, en partes iguales. Los % fijos no pueden pasar de 100%. Solo se ven porcentajes y montos, nunca sueldos (límite conocido: con dos miembros se puede estimar).
+  3. **Aporte** = gasto en una cuenta personal (sobre "Aporte al hogar", cuyo asignado es lo que te toca) + ingreso en una cuenta del Hogar (o su dinero sin cuenta), unidos. El Hogar ve quién y cuánto, no la cuenta de origen. No se editan por separado: se anulan desde el aporte, y solo quien aportó.
+  4. **Pantallas:** "Aportes al hogar" (en el menú solo si hay Hogar) y una tarjeta en el Home: en Personal, lo que te falta; en el Hogar, lo que falta entre todos.
+- **Pendiente (después del MVP):** aporte automático mensual (`contribution_plans`) y aviso al cambiar un sueldo.
+
+### D-039 — Sobres de pago único y "Pagar"
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Contexto (Gonzalo, QA):** suscripciones, arriendo y cuentas se pagan una vez al mes; registrarlos debe ser un toque.
+- **Decisión:**
+  1. `envelopes.pays_once` (columna, no tabla nueva). Los sugeridos la traen en Suscripciones, Vivienda y Servicios.
+  2. Mientras lo gastado no cubra lo asignado del mes, el sobre ofrece **Pagar** (Presupuesto y detalle del sobre, solo el mes actual): un gasto de hoy por lo que falta, en la cuenta con que se pagó la última vez (o la primera abierta, o sin cuenta). Monto y cuenta editables. Cubierto, muestra "Pagado".
+  3. El Home (tarjeta Presupuesto) avisa cuántos pagos quedan y por cuánto.
+
+### D-040 — Sobres fijos visibles, eliminar sobres con gastos y saldo antes de aportar
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Contexto (Gonzalo, QA):** Aportes decía que el Hogar necesita $380.000 sin que se viera de dónde salía; un sobre creado por error no se encontraba cómo borrar; al aportar no se sabía cómo quedaba la cuenta.
+- **Decisión:**
+  1. Presupuesto muestra el total de cada grupo y, en el Hogar, la tarjeta "Gastos fijos del hogar" (lleva a Aportes). Aportes explica que es la suma de los sobres fijos y lleva a ellos.
+  2. "Eliminar sobre" en el detalle del sobre. Sin gastos, confirma. Con gastos, se elige: pasarlos a otro sobre, dejarlos sin sobre (se clasifican después) o eliminarlos con el sobre. El sobre "Aporte al hogar" no se elimina.
+  3. En Personal, el sobre "Aporte al hogar" dice "Te falta aportar $X" o "Aportado este mes" y lleva a Aportes.
+  4. Aportar y Pagar muestran, antes de confirmar, el saldo de hoy → el saldo después de cada cuenta, y avisan si una de débito queda en negativo.
+
+### D-041 — Metas con cuenta: Depositar y Retirar son transferencias
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-037 (punto 3).
+- **Contexto (Gonzalo, QA):** en una meta ligada a Fintual, "Apartar" pedía dónde queda el dinero pero no de dónde sale, y no registraba la salida.
+- **Decisión:**
+  1. Meta **con cuenta ligada:** los botones son **Depositar** y **Retirar**. Cada uno es una transferencia (`create_transfer`) entre la cuenta ligada y otra del mismo espacio (o sin cuenta), con nota "Ahorro: {meta}" o "Retiro: {meta}". Queda en Movimientos, la meta avanza con el saldo y antes de confirmar se ve cómo quedan las dos cuentas.
+  2. Meta **sin cuenta:** se mantienen Apartar y Usar (marcar dinero que sigue en tu cuenta), con textos que lo aclaran y la sugerencia de ligar una cuenta para mover el dinero de verdad.
+  3. Sin cambios en la base: los apartados antiguos de metas con cuenta siguen sumando y se pueden borrar desde la meta.
