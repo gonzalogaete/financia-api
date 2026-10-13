@@ -323,3 +323,12 @@ Reglas:
   2. "Eliminar sobre" en el detalle del sobre. Sin gastos, confirma. Con gastos, se elige: pasarlos a otro sobre, dejarlos sin sobre (se clasifican después) o eliminarlos con el sobre. El sobre "Aporte al hogar" no se elimina.
   3. En Personal, el sobre "Aporte al hogar" dice "Te falta aportar $X" o "Aportado este mes" y lleva a Aportes.
   4. Aportar y Pagar muestran, antes de confirmar, el saldo de hoy → el saldo después de cada cuenta, y avisan si una de débito queda en negativo.
+
+### D-041 — Metas con cuenta: Depositar y Retirar son transferencias
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-037 (punto 3).
+- **Contexto (Gonzalo, QA):** en una meta ligada a Fintual, "Apartar" pedía dónde queda el dinero pero no de dónde sale, y no registraba la salida.
+- **Decisión:**
+  1. Meta **con cuenta ligada:** los botones son **Depositar** y **Retirar**. Cada uno es una transferencia (`create_transfer`) entre la cuenta ligada y otra del mismo espacio (o sin cuenta), con nota "Ahorro: {meta}" o "Retiro: {meta}". Queda en Movimientos, la meta avanza con el saldo y antes de confirmar se ve cómo quedan las dos cuentas.
+  2. Meta **sin cuenta:** se mantienen Apartar y Usar (marcar dinero que sigue en tu cuenta), con textos que lo aclaran y la sugerencia de ligar una cuenta para mover el dinero de verdad.
+  3. Sin cambios en la base: los apartados antiguos de metas con cuenta siguen sumando y se pueden borrar desde la meta.
