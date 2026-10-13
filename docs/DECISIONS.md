@@ -285,3 +285,14 @@ Reglas:
   7. Las transferencias entre Personal y Hogar quedan para la capa 4 (aportes).
   8. **Dinero sin cuenta** (QA de Gonzalo): cada espacio tiene un bolsillo "Sin cuenta" (`accounts.is_unassigned`) para el dinero que no se quiere asignar a una cuenta. Se crea al primer uso, solo cambia su saldo y no se renombra, archiva ni elimina. Así todo movimiento sigue viviendo en una cuenta.
   9. **Registro con contexto:** el "+" (y el botón de escritorio) llega con el sobre o la cuenta desde donde se entró (detalle del sobre o filtros de Movimientos, que viven en la URL).
+
+### D-037 — Capa 4: Ahorros con metas, apartados y pozo del Hogar
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-035 (punto 7). Tablas canónicas `goals` y `goal_contributions`, adaptadas.
+- **Contexto (Gonzalo):** ahorra en Fintual con aportes mensuales que salen de su ingreso; para el viaje de marzo con Ayleen cada uno junta dinero en sus cuentas, mezclado con todo, o lo juntan en un monto común sabiendo cuánto puso cada uno; a veces no hay objetivo, "ahorramos lo más que podemos".
+- **Decisión:**
+  1. Una meta vive en un espacio. Nombre obligatorio; **objetivo opcional** en CLP o UF (convertido con la UF de hoy); fecha opcional; "cuánto destino al mes" en CLP.
+  2. **Lo que llevas** = saldo de la **cuenta ligada** (opcional; p. ej. Fintual, que se alimenta con transferencias) + lo **apartado**.
+  3. **Apartar** marca dinero que sigue en tus cuentas (opcionalmente en cuál: la cuenta muestra cuánto de su saldo está apartado); **usar** lo descuenta, sin pasar de lo apartado.
+  4. **Pozo del Hogar:** en una meta del Hogar cada miembro aparta lo suyo; se ve el total y cuánto lleva cada uno (no la cuenta de origen del otro). Juntar el dinero no exige una cuenta.
+  5. **Proyección:** con objetivo, "con $X al mes llegas en N meses (mes)", "para llegar a tiempo necesitas $Y al mes" y, con 3 meses de historia, el ritmo real. Sin objetivo: el ritmo y, con fecha, cuánto tendrán entonces.
