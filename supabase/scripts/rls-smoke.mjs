@@ -244,6 +244,14 @@ async function main() {
     const afterDelPay = await rpc('accounts', a.token, { p_space_id: personalA })
     check('eliminar una transferencia elimina sus dos partes', afterDelPay.data?.find((x) => x.id === visa?.id)?.balance === -30000)
 
+    await rpc('set_unassigned_balance', a.token, { p_space_id: personalA, p_amount: 40000 })
+    await rpc('create_transaction', a.token, { p_space_id: personalA, p_kind: 'expense', p_amount: 15000 })
+    const pocket = (await rpc('accounts', a.token, { p_space_id: personalA })).data?.find((x) => x.is_unassigned)
+    check('dinero sin cuenta: saldo inicial y gastos sin elegir cuenta', pocket?.balance === 25000, JSON.stringify(pocket))
+
+    const delPocket = await rpc('delete_account', a.token, { p_account_id: pocket?.id })
+    check('el dinero sin cuenta no se elimina (22023)', delPocket.code === '22023')
+
     await rpc('create_transaction', b.token, { p_account_id: hogarAcc?.id, p_kind: 'expense', p_amount: 5000 })
     const movC = await rpc('transactions', c.token, { p_space_id: householdId })
     const movA = await rpc('transactions', a.token, { p_space_id: householdId })

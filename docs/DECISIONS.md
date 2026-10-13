@@ -283,3 +283,5 @@ Reglas:
   5. **Gastos sin sobre:** se permiten; el Home avisa y lleva a "Clasificar" (un toque por gasto).
   6. **Home:** suma el cierre del mes anterior, el aviso de gastos sin sobre, los últimos movimientos y "Llegó" en el aviso del sueldo (ingreso ya rellenado).
   7. Las transferencias entre Personal y Hogar quedan para la capa 4 (aportes).
+  8. **Dinero sin cuenta** (QA de Gonzalo): cada espacio tiene un bolsillo "Sin cuenta" (`accounts.is_unassigned`) para el dinero que no se quiere asignar a una cuenta. Se crea al primer uso, solo cambia su saldo y no se renombra, archiva ni elimina. Así todo movimiento sigue viviendo en una cuenta.
+  9. **Registro con contexto:** el "+" (y el botón de escritorio) llega con el sobre o la cuenta desde donde se entró (detalle del sobre o filtros de Movimientos, que viven en la URL).
