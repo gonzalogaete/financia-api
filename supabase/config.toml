@@ -411,6 +411,11 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# fx-sync (D-007): pública porque solo guarda datos públicos de la CMF y no consulta afuera más
+# de una vez cada 6 horas. La llama a diario el workflow keepalive.
+[functions.fx-sync]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
