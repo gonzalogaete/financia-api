@@ -271,3 +271,17 @@ Reglas:
   5. **Sin tablas fuera del modelo canónico.** La única extra es `exchange_rates` (ya decidida en D-007), que llena la Edge Function `fx-sync` desde la CMF (respaldo mindicador.cl), llamada a diario por el workflow keepalive.
   6. **Home integrador:** cada capa agrega su resumen al Home (`api.home`) y enlaza a su detalle. Botón de perfil en la cabecera; "Metas" pasa a llamarse **Ahorros**.
   7. **Orden de capas:** 3) movimientos e histórico ("te sobraron X"); 4) metas y Ahorros (proyección en meses; una meta puede ligarse a una cuenta); luego reparto del hogar y automatización.
+
+### D-036 — Capa 3: movimientos, histórico de sobres y cierre del mes
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-035 (punto 7).
+- **Decisión:**
+  1. **Movimientos** en `transactions`: gasto (negativo, con sobre opcional), ingreso (positivo, sin sobre) y transferencia (dos filas unidas por `transfer_id`, en cuentas del mismo espacio). Pagar la tarjeta es una transferencia, así que el gasto cuenta en su sobre en la fecha de compra. "Dónde" es opcional (`payees`, con autocompletar).
+  2. **Fechas:** se puede registrar con fecha de meses anteriores, nunca futura. Los cálculos se derivan, así que el cierre de un mes cambia si se completa después.
+  3. **"Te sobraron X"** = ingresos menos gastos reales del mes (sin transferencias ni saldo inicial).
+  4. **Sin arrastre:** cada sobre se reinicia cada mes con su monto fijo; lo que sobra o falta queda en el histórico.
+  5. **Gastos sin sobre:** se permiten; el Home avisa y lleva a "Clasificar" (un toque por gasto).
+  6. **Home:** suma el cierre del mes anterior, el aviso de gastos sin sobre, los últimos movimientos y "Llegó" en el aviso del sueldo (ingreso ya rellenado).
+  7. Las transferencias entre Personal y Hogar quedan para la capa 4 (aportes).
+  8. **Dinero sin cuenta** (QA de Gonzalo): cada espacio tiene un bolsillo "Sin cuenta" (`accounts.is_unassigned`) para el dinero que no se quiere asignar a una cuenta. Se crea al primer uso, solo cambia su saldo y no se renombra, archiva ni elimina. Así todo movimiento sigue viviendo en una cuenta.
+  9. **Registro con contexto:** el "+" (y el botón de escritorio) llega con el sobre o la cuenta desde donde se entró (detalle del sobre o filtros de Movimientos, que viven en la URL).

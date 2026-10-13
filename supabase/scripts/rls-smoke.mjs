@@ -1,4 +1,4 @@
-// Prueba de aislamiento end-to-end contra Supabase dev (capas 1 y 2: identidad, espacios, cuentas y sobres).
+// Prueba de aislamiento end-to-end contra Supabase dev (capas 1 a 3: identidad, espacios, cuentas, sobres y movimientos).
 // Máximo 20 comprobaciones por capa, solo casos borde (REGLAS de LESSONS.md). Crea usuarios temporales,
 // prueba la API como cada uno y limpia todo al final. Se niega a correr contra producción.
 //
@@ -192,6 +192,73 @@ async function main() {
       'una cuenta solo con saldo inicial se puede eliminar',
       delAcc.status < 300 && !afterDel.data?.some((x) => x.id === acc.data?.[0]?.id),
       JSON.stringify(delAcc.data),
+    )
+
+    // ── Capa 3: movimientos ─────────────────────────────────────────────────────────────────
+    const deb = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Débito', p_type: 'debit', p_opening_balance: 500000 })).data?.[0]
+    const visa = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Visa', p_type: 'credit' })).data?.[0]
+    await rpc('create_transaction', a.token, { p_account_id: visa?.id, p_kind: 'expense', p_amount: 30000, p_envelope_id: env.data })
+    const balances = await rpc('accounts', a.token, { p_space_id: personalA })
+    const budgetNow = await rpc('budget', a.token, { p_space_id: personalA, p_month: thisMonth })
+    check(
+      'un gasto con tarjeta sube la deuda y cuenta en el sobre ese mes',
+      balances.data?.find((x) => x.id === visa?.id)?.balance === -30000 && budgetNow.data?.[0]?.spent === 30000,
+      JSON.stringify([balances.data, budgetNow.data]),
+    )
+
+    const prevDay = new Date(Date.UTC(y, m - 2, 15)).toISOString().slice(0, 10)
+    await rpc('create_transaction', a.token, { p_account_id: deb?.id, p_kind: 'income', p_amount: 900000, p_date: prevDay })
+    await rpc('create_transaction', a.token, { p_account_id: deb?.id, p_kind: 'expense', p_amount: 880000, p_date: prevDay })
+    const homePrev = await rpc('home', a.token, { p_space_id: personalA })
+    const h = homePrev.data?.[0]
+    check(
+      'lo registrado con fecha del mes anterior entra en su cierre (te sobraron 20.000)',
+      h?.prev_income - h?.prev_expense === 20000 && h?.uncategorized_count === 1,
+      JSON.stringify(h),
+    )
+
+    const future = await rpc('create_transaction', a.token, { p_account_id: deb?.id, p_kind: 'expense', p_amount: 1000, p_date: '2099-01-01' })
+    const incomeEnv = await rpc('create_transaction', a.token, { p_account_id: deb?.id, p_kind: 'income', p_amount: 1000, p_envelope_id: env.data })
+    check('fecha futura o ingreso en un sobre → 22023', future.code === '22023' && incomeEnv.code === '22023')
+
+    const pay = await rpc('create_transfer', a.token, { p_from_account_id: deb?.id, p_to_account_id: visa?.id, p_amount: 30000 })
+    const afterPay = await rpc('accounts', a.token, { p_space_id: personalA })
+    const bal = (id) => afterPay.data?.find((x) => x.id === id)?.balance
+    check(
+      'pagar la tarjeta es una transferencia: la deuda queda en cero',
+      pay.status < 300 && bal(visa?.id) === 0 && bal(deb?.id) === 500000 + 900000 - 880000 - 30000,
+      JSON.stringify(afterPay.data),
+    )
+
+    const hogarAcc = (await rpc('create_account', b.token, { p_space_id: householdId, p_name: 'Conjunta', p_type: 'debit' })).data?.[0]
+    const cross = await rpc('create_transfer', a.token, { p_from_account_id: deb?.id, p_to_account_id: hogarAcc?.id, p_amount: 1000 })
+    check('una transferencia entre Personal y Hogar no se permite aún (22023)', cross.code === '22023', JSON.stringify(cross.data))
+
+    const loose = await http('/rest/v1/transactions', {
+      method: 'POST', token: a.token,
+      body: { account_id: deb?.id, kind: 'transfer', amount: -5000, date: `${thisMonth}-01`, transfer_id: pay.data },
+    })
+    check('una transferencia sin su par no se puede insertar directo', loose.status >= 400, JSON.stringify(loose.data))
+
+    await rpc('delete_transaction', a.token, { p_id: pay.data })
+    const afterDelPay = await rpc('accounts', a.token, { p_space_id: personalA })
+    check('eliminar una transferencia elimina sus dos partes', afterDelPay.data?.find((x) => x.id === visa?.id)?.balance === -30000)
+
+    await rpc('set_unassigned_balance', a.token, { p_space_id: personalA, p_amount: 40000 })
+    await rpc('create_transaction', a.token, { p_space_id: personalA, p_kind: 'expense', p_amount: 15000 })
+    const pocket = (await rpc('accounts', a.token, { p_space_id: personalA })).data?.find((x) => x.is_unassigned)
+    check('dinero sin cuenta: saldo inicial y gastos sin elegir cuenta', pocket?.balance === 25000, JSON.stringify(pocket))
+
+    const delPocket = await rpc('delete_account', a.token, { p_account_id: pocket?.id })
+    check('el dinero sin cuenta no se elimina (22023)', delPocket.code === '22023')
+
+    await rpc('create_transaction', b.token, { p_account_id: hogarAcc?.id, p_kind: 'expense', p_amount: 5000 })
+    const movC = await rpc('transactions', c.token, { p_space_id: householdId })
+    const movA = await rpc('transactions', a.token, { p_space_id: householdId })
+    check(
+      'C no ve movimientos del Hogar; A ve quién los registró',
+      movC.data?.length === 0 && movA.data?.[0]?.created_by_name === 'Smoke b',
+      JSON.stringify([movC.data, movA.data]),
     )
 
     const directJoin = await http('/rest/v1/household_members', {
