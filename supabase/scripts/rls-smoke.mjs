@@ -1,5 +1,5 @@
-// Prueba de aislamiento end-to-end contra Supabase dev (capa 1: identidad, espacios e invitaciones).
-// Máximo 20 comprobaciones, solo casos borde (REGLAS de LESSONS.md). Crea usuarios temporales,
+// Prueba de aislamiento end-to-end contra Supabase dev (capas 1 y 2: identidad, espacios, cuentas y sobres).
+// Máximo 20 comprobaciones por capa, solo casos borde (REGLAS de LESSONS.md). Crea usuarios temporales,
 // prueba la API como cada uno y limpia todo al final. Se niega a correr contra producción.
 //
 // Uso (PowerShell; la secret key requiere --reveal, L-007):
@@ -124,6 +124,75 @@ async function main() {
 
     const membersC = await rpc('space_members', c.token, { p_space_id: householdId })
     check('C no ve los miembros del Hogar', Array.isArray(membersC.data) && membersC.data.length === 0)
+
+    // ── Capa 2: cuentas, sobres, sueldo y Home ──────────────────────────────────────────────
+    const acc = await rpc('create_account', a.token, {
+      p_space_id: householdId, p_name: 'Cuenta conjunta', p_type: 'debit', p_opening_balance: 250000,
+    })
+    check('el saldo de la cuenta es su saldo inicial', acc.data?.[0]?.balance === 250000, JSON.stringify(acc.data))
+
+    const byEditor = await rpc('create_account', b.token, { p_space_id: householdId, p_name: 'Tarjeta', p_type: 'credit' })
+    check('un editor del Hogar crea cuentas', byEditor.status < 300, JSON.stringify(byEditor.data))
+
+    const dup = await rpc('create_account', b.token, { p_space_id: householdId, p_name: ' cuenta CONJUNTA ', p_type: 'debit' })
+    check('nombre de cuenta repetido en el espacio → 23505', dup.code === '23505', JSON.stringify(dup.data))
+
+    const cash = await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Billetera', p_type: 'cash' })
+    check('no existe el tipo efectivo (22023)', cash.code === '22023')
+
+    const accC = await rpc('accounts', c.token, { p_space_id: householdId })
+    const createC = await rpc('create_account', c.token, { p_space_id: householdId, p_name: 'Intrusa', p_type: 'debit' })
+    check(
+      'C no ve ni crea cuentas del Hogar',
+      Array.isArray(accC.data) && accC.data.length === 0 && createC.code === '42501',
+      JSON.stringify([accC.data, createC.data]),
+    )
+
+    const groupP = await rpc('create_envelope_group', a.token, { p_space_id: personalA, p_name: 'Gastos del mes' })
+    const fixedPersonal = await rpc('create_envelope', a.token, {
+      p_group_id: groupP.data, p_name: 'Arriendo', p_is_mandatory: true,
+    })
+    check('un sobre Personal no puede ser gasto fijo del Hogar (22023)', fixedPersonal.code === '22023')
+
+    const env = await rpc('create_envelope', a.token, { p_group_id: groupP.data, p_name: 'Super', p_amount: 100000 })
+    const thisMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }).slice(0, 7)
+    const [y, m] = thisMonth.split('-').map(Number)
+    const nextMonth = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+    await rpc('set_month_budget', a.token, { p_envelope_id: env.data, p_month: thisMonth, p_amount: 80000 })
+    const [now, next] = await Promise.all([
+      rpc('budget', a.token, { p_space_id: personalA, p_month: thisMonth }),
+      rpc('budget', a.token, { p_space_id: personalA, p_month: nextMonth }),
+    ])
+    check(
+      'el cambio de un mes no toca el plan de los meses siguientes',
+      now.data?.[0]?.budgeted === 80000 && now.data[0].is_override && next.data?.[0]?.budgeted === 100000,
+      JSON.stringify([now.data, next.data]),
+    )
+
+    await rpc('set_salary', a.token, { p_amount: 1500000, p_pay_day: 1 })
+    const homeA = await rpc('home', a.token, { p_space_id: personalA })
+    check('pasado el día de pago sin ingreso, el Home avisa', homeA.data?.[0]?.awaiting_income === true, JSON.stringify(homeA.data))
+
+    const [salaryB, homeShared] = await Promise.all([
+      rpc('my_salary', b.token),
+      rpc('home', b.token, { p_space_id: householdId }),
+    ])
+    check(
+      'el sueldo de A no aparece para B ni en el Home del Hogar',
+      salaryB.data?.length === 0 && homeShared.data?.[0]?.salary === null,
+      JSON.stringify([salaryB.data, homeShared.data]),
+    )
+
+    const seedAgain = await rpc('seed_default_envelopes', a.token, { p_space_id: personalA })
+    check('los sobres sugeridos no se duplican (P0001)', seedAgain.code === 'P0001')
+
+    const delAcc = await rpc('delete_account', a.token, { p_account_id: acc.data?.[0]?.id })
+    const afterDel = await rpc('accounts', a.token, { p_space_id: householdId })
+    check(
+      'una cuenta solo con saldo inicial se puede eliminar',
+      delAcc.status < 300 && !afterDel.data?.some((x) => x.id === acc.data?.[0]?.id),
+      JSON.stringify(delAcc.data),
+    )
 
     const directJoin = await http('/rest/v1/household_members', {
       method: 'POST',

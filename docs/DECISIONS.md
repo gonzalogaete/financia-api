@@ -258,3 +258,16 @@ Reglas:
 - **Contexto (Gonzalo):** "veo que los agentes gastan muchos tokens, así que vamos a cambiar la metodología".
 - **Decisión:** Claude es PM y desarrolla el backend y el frontend de cada capa en una sola sesión, sin subagentes. Gonzalo es QA. Se mantienen los dos repos, una rama por capa y PR a `develop`, que se mergea con la aprobación de QA.
 - **Razón:** cada agente partía de cero y releía todo el contexto; el PM ya lo tiene.
+
+### D-035 — Capa 2: cuentas, sobres de gasto, primer ingreso y Home integrador
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-032 (puntos 6 y 7: orden de capas y monedas), D-007 (tasas CMF).
+- **Contexto (Gonzalo):** "es importante que los módulos no sean independientes entre sí, no crees tablas nuevas, la primera pantalla o home resume todos los módulos".
+- **Decisión:**
+  1. **Cuentas:** débito, crédito (saldo negativo = deuda) o solo seguimiento (fuera del presupuesto); sin efectivo. Banco opcional, de la lista de la CMF (función fija, sin tabla). Solo CLP.
+  2. **Sobres solo de gasto:** controlan lo que se destina a cada cosa; el histórico muestra si te pasaste. No hay sobres de ingreso: el ingreso es un tipo de movimiento (`transactions.kind`).
+  3. **Monto mensual por versiones** (`envelope_plans`) en **CLP o UF**; la UF se convierte con el valor del día 1 del mes. Un mes puede tener un asignado distinto (`envelope_months`) sin tocar el plan. USD no es prioridad.
+  4. **Primer ingreso:** sueldo líquido y día de pago (`user_salaries`, privado), cuentas con su saldo de hoy (queda como transacción `opening`) y sobres sugeridos. El día de pago solo sirve para esperar el ingreso y avisar si no llegó; el período sigue siendo el mes calendario.
+  5. **Sin tablas fuera del modelo canónico.** La única extra es `exchange_rates` (ya decidida en D-007), que llena la Edge Function `fx-sync` desde la CMF (respaldo mindicador.cl), llamada a diario por el workflow keepalive.
+  6. **Home integrador:** cada capa agrega su resumen al Home (`api.home`) y enlaza a su detalle. Botón de perfil en la cabecera; "Metas" pasa a llamarse **Ahorros**.
+  7. **Orden de capas:** 3) movimientos e histórico ("te sobraron X"); 4) metas y Ahorros (proyección en meses; una meta puede ligarse a una cuenta); luego reparto del hogar y automatización.
