@@ -1,4 +1,4 @@
-// Prueba de aislamiento end-to-end contra Supabase dev (capas 1 a 3: identidad, espacios, cuentas, sobres y movimientos).
+// Prueba de aislamiento end-to-end contra Supabase dev (capas 1 a 4: identidad, espacios, cuentas, sobres, movimientos y ahorros).
 // Máximo 20 comprobaciones por capa, solo casos borde (REGLAS de LESSONS.md). Crea usuarios temporales,
 // prueba la API como cada uno y limpia todo al final. Se niega a correr contra producción.
 //
@@ -259,6 +259,53 @@ async function main() {
       'C no ve movimientos del Hogar; A ve quién los registró',
       movC.data?.length === 0 && movA.data?.[0]?.created_by_name === 'Smoke b',
       JSON.stringify([movC.data, movA.data]),
+    )
+
+    // ── Capa 4: ahorros ─────────────────────────────────────────────────────────────────────
+    const fintual = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Fintual', p_type: 'tracking', p_opening_balance: 200000 })).data?.[0]
+    const goalF = await rpc('create_goal', a.token, {
+      p_space_id: personalA, p_name: 'Fondo', p_target_amount: 1200000, p_monthly_amount: 100000, p_account_id: fintual?.id,
+    })
+    await rpc('create_transfer', a.token, { p_from_account_id: deb?.id, p_to_account_id: fintual?.id, p_amount: 100000 })
+    const goalsA = await rpc('goals', a.token, { p_space_id: personalA })
+    const gf = goalsA.data?.find((g) => g.id === goalF.data)
+    check(
+      'una meta ligada a una cuenta avanza con su saldo y proyecta los meses',
+      gf?.saved === 300000 && gf?.months_to_goal === 9 && Number(gf?.progress) === 0.25,
+      JSON.stringify(gf),
+    )
+
+    const foreign = await rpc('create_goal', a.token, { p_space_id: personalA, p_name: 'X', p_account_id: hogarAcc?.id })
+    check('una meta no se liga a una cuenta de otro espacio (22023)', foreign.code === '22023', JSON.stringify(foreign.data))
+
+    const trip = await rpc('create_goal', a.token, { p_space_id: householdId, p_name: 'Viaje marzo' })
+    await rpc('add_goal_contribution', a.token, { p_goal_id: trip.data, p_amount: 150000, p_account_id: deb?.id })
+    await rpc('add_goal_contribution', b.token, { p_goal_id: trip.data, p_amount: 100000 })
+    const [tripGoals, tripMembers, tripC] = await Promise.all([
+      rpc('goals', b.token, { p_space_id: householdId }),
+      rpc('goal_members', b.token, { p_goal_id: trip.data }),
+      rpc('goal_members', c.token, { p_goal_id: trip.data }),
+    ])
+    check(
+      'el pozo del Hogar suma lo de cada uno, sin objetivo; C no lo ve',
+      tripGoals.data?.[0]?.saved === 250000 && tripGoals.data[0].target_clp === null &&
+        tripMembers.data?.length === 2 && tripC.data?.length === 0,
+      JSON.stringify([tripGoals.data, tripMembers.data, tripC.data]),
+    )
+
+    const reservedDeb = (await rpc('accounts', a.token, { p_space_id: personalA })).data?.find((x) => x.id === deb?.id)
+    check('la cuenta muestra cuánto de su saldo está apartado', reservedDeb?.reserved === 150000, JSON.stringify(reservedDeb))
+
+    const overUse = await rpc('add_goal_contribution', b.token, { p_goal_id: trip.data, p_amount: -300000 })
+    check('no se usa más de lo apartado (22023)', overUse.code === '22023', JSON.stringify(overUse.data))
+
+    const contribs = await rpc('goal_contributions', b.token, { p_goal_id: trip.data })
+    const ofA = contribs.data?.find((x) => !x.is_mine)
+    const delOther = await rpc('delete_goal_contribution', b.token, { p_id: ofA?.id })
+    check(
+      'B no borra apartados de A ni ve su cuenta',
+      delOther.code === '42501' && ofA?.account_name === null,
+      JSON.stringify([delOther.data, ofA]),
     )
 
     const directJoin = await http('/rest/v1/household_members', {
