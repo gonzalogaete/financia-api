@@ -429,6 +429,19 @@ async function main() {
       JSON.stringify([noChoice, moved.data, superBefore, afterDelete]),
     )
 
+    // ── Gráficos del resumen ────────────────────────────────────────────────────────────────
+    const homeNow = (await rpc('home', a.token, { p_space_id: personalA })).data?.[0]
+    const flow = (await rpc('cash_flow', a.token, { p_space_id: personalA, p_months: 2 })).data ?? []
+    const days = (await rpc('daily_balance', a.token, { p_space_id: personalA })).data ?? []
+    const flowByC = await rpc('cash_flow', c.token, { p_space_id: personalA })
+    check(
+      'el flujo y el saldo diario cuadran con el Home; quien no es miembro no los ve (42501)',
+      flow.length === 2 && flow[1]?.month === thisMonth && flow[1]?.income === homeNow?.month_income &&
+        flow[1]?.expense === homeNow?.month_expense && flow[0]?.income === homeNow?.prev_income &&
+        days.at(-1)?.balance === homeNow?.balance && flowByC.code === '42501',
+      JSON.stringify([homeNow, flow, days.at(-1), flowByC.code]),
+    )
+
     await rpc('remove_member', b.token, { p_space_id: householdId, p_user_id: a.id })
     const afterRemove = await rpc('my_spaces', a.token)
     check(
