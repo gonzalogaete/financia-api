@@ -296,3 +296,13 @@ Reglas:
   3. **Apartar** marca dinero que sigue en tus cuentas (opcionalmente en cuál: la cuenta muestra cuánto de su saldo está apartado); **usar** lo descuenta, sin pasar de lo apartado.
   4. **Pozo del Hogar:** en una meta del Hogar cada miembro aparta lo suyo; se ve el total y cuánto lleva cada uno (no la cuenta de origen del otro). Juntar el dinero no exige una cuenta.
   5. **Proyección:** con objetivo, "con $X al mes llegas en N meses (mes)", "para llegar a tiempo necesitas $Y al mes" y, con 3 meses de historia, el ritmo real. Sin objetivo: el ritmo y, con fecha, cuánto tendrán entonces.
+
+### D-038 — Capa 5: aportes al Hogar (cierra el MVP)
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-032 (reglas 3 a 7). Tablas canónicas `household_shares`, `household_contributions` y `contribution_outflows`; `envelopes.kind = 'contribution_out'`.
+- **Decisión:**
+  1. **Lo que el Hogar necesita al mes** = lo asignado a sus sobres "gasto fijo del hogar" (`is_mandatory`, en CLP o UF).
+  2. **Reparto por versión:** cada miembro acepta la propuesta o fija su %. La propuesta reparte lo no fijado en proporción a los sueldos del mes; si falta alguno, en partes iguales. Los % fijos no pueden pasar de 100%. Solo se ven porcentajes y montos, nunca sueldos (límite conocido: con dos miembros se puede estimar).
+  3. **Aporte** = gasto en una cuenta personal (sobre "Aporte al hogar", cuyo asignado es lo que te toca) + ingreso en una cuenta del Hogar (o su dinero sin cuenta), unidos. El Hogar ve quién y cuánto, no la cuenta de origen. No se editan por separado: se anulan desde el aporte, y solo quien aportó.
+  4. **Pantallas:** "Aportes al hogar" (en el menú solo si hay Hogar) y una tarjeta en el Home: en Personal, lo que te falta; en el Hogar, lo que falta entre todos.
+- **Pendiente (después del MVP):** aporte automático mensual (`contribution_plans`) y aviso al cambiar un sueldo.

@@ -1,4 +1,4 @@
-// Prueba de aislamiento end-to-end contra Supabase dev (capas 1 a 4: identidad, espacios, cuentas, sobres, movimientos y ahorros).
+// Prueba de aislamiento end-to-end contra Supabase dev (capas 1 a 5: identidad, espacios, cuentas, sobres, movimientos, ahorros y aportes).
 // Máximo 20 comprobaciones por capa, solo casos borde (REGLAS de LESSONS.md). Crea usuarios temporales,
 // prueba la API como cada uno y limpia todo al final. Se niega a correr contra producción.
 //
@@ -306,6 +306,73 @@ async function main() {
       'B no borra apartados de A ni ve su cuenta',
       delOther.code === '42501' && ofA?.account_name === null,
       JSON.stringify([delOther.data, ofA]),
+    )
+
+    // ── Capa 5: aportes al Hogar ────────────────────────────────────────────────────────────
+    const groupH = await rpc('create_envelope_group', b.token, { p_space_id: householdId, p_name: 'Vivienda' })
+    await rpc('create_envelope', b.token, {
+      p_group_id: groupH.data, p_name: 'Arriendo', p_amount: 1000000, p_is_mandatory: true,
+    })
+    const split = async () => (await rpc('household_month', a.token, { p_space_id: householdId })).data ?? []
+    const req = (rows, id) => rows.find((r) => r.user_id === id)?.required
+
+    let rows = await split()
+    check(
+      'sin el sueldo de B, la propuesta es en partes iguales',
+      rows[0]?.total_required === 1000000 && req(rows, a.id) === 500000 && req(rows, b.id) === 500000,
+      JSON.stringify(rows),
+    )
+
+    await rpc('set_salary', b.token, { p_amount: 500000, p_pay_day: 5 })
+    rows = await split()
+    check(
+      'con ambos sueldos, la propuesta es proporcional (75/25) sin exponer sueldos',
+      req(rows, a.id) === 750000 && req(rows, b.id) === 250000 && !('salary' in (rows[0] ?? {})),
+      JSON.stringify(rows),
+    )
+
+    await rpc('set_my_share', a.token, { p_space_id: householdId, p_share_bp: 6000 })
+    const tooMuch = await rpc('set_my_share', b.token, { p_space_id: householdId, p_share_bp: 5000 })
+    rows = await split()
+    check(
+      'A fija 60%, B recibe el resto; los fijos no pasan de 100% (22023)',
+      req(rows, a.id) === 600000 && req(rows, b.id) === 400000 && tooMuch.code === '22023',
+      JSON.stringify([rows, tooMuch.data]),
+    )
+
+    const contrib = await rpc('record_contribution', a.token, {
+      p_household_id: householdId, p_amount: 300000, p_from_account_id: deb?.id, p_to_account_id: hogarAcc?.id,
+    })
+    rows = await split()
+    const myBudget = (await rpc('budget', a.token, { p_space_id: personalA, p_month: thisMonth })).data ?? []
+    const aporte = myBudget.find((l) => l.name === 'Aporte al hogar')
+    check(
+      'el aporte cuenta en el Hogar y en el sobre personal "Aporte al hogar"',
+      rows.find((r) => r.user_id === a.id)?.contributed === 300000 && aporte?.budgeted === 600000 && aporte?.spent === 300000,
+      JSON.stringify([rows, aporte]),
+    )
+
+    const [seenByB, seenByC] = await Promise.all([
+      rpc('contributions', b.token, { p_household_id: householdId }),
+      rpc('contributions', c.token, { p_household_id: householdId }),
+    ])
+    check(
+      'B ve el aporte de A sin su cuenta de origen; C no lo ve',
+      seenByB.data?.[0]?.amount === 300000 && seenByB.data[0].from_account_name === null && seenByC.data?.length === 0,
+      JSON.stringify([seenByB.data, seenByC.data]),
+    )
+
+    const outTx = (await rpc('transactions', a.token, { p_space_id: personalA })).data?.find((t) => t.envelope_name === 'Aporte al hogar')
+    const delOut = await rpc('delete_transaction', a.token, { p_id: outTx?.id })
+    check('un movimiento de aporte no se borra suelto (22023)', delOut.code === '22023', JSON.stringify(delOut.data))
+
+    const revB = await rpc('reverse_contribution', b.token, { p_id: contrib.data })
+    await rpc('reverse_contribution', a.token, { p_id: contrib.data })
+    rows = await split()
+    check(
+      'solo quien aportó lo anula, y al anular se van sus dos movimientos',
+      revB.code === '42501' && rows.find((r) => r.user_id === a.id)?.contributed === 0,
+      JSON.stringify([revB.data, rows]),
     )
 
     const directJoin = await http('/rest/v1/household_members', {
