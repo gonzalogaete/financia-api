@@ -101,7 +101,7 @@ Reglas:
 - **Ajuste:** el segundo miembro del hogar se llama **Ayleen** (no "Pareja") en la maqueta y en los datos de ejemplo.
 
 ### D-018 — "Libre después de lo obligatorio" y ritmo por perfil de sobre
-- **Fecha:** 2026-10-08 · **Estado:** Firme
+- **Fecha:** 2026-10-08 · **Estado:** Superada por D-031 (se mantiene solo la dona de distribución)
 - **Revisa:** la parte de ritmo y proyección de D-008 (el resto de D-008 sigue vigente).
 - **Contexto (Gonzalo):** un ritmo diario lineal no sirve, porque a principio de mes se paga casi todo. Uno se mueve con lo que queda después de pagar lo obligatorio. También pidió un gráfico de la distribución total que se lea más rápido que las barras.
 - **Decisión:**
@@ -185,7 +185,7 @@ Reglas:
 - **Razón:** entregas pequeñas que Gonzalo puede probar una a una, en vez de una gran entrega imposible de revisar al final.
 
 ### D-027 — Login solo con Google (sin magic link)
-- **Fecha:** 2026-10-08 · **Estado:** Firme
+- **Fecha:** 2026-10-08 · **Estado:** Superada por D-033
 - **Revisa:** D-005 (que incluía magic link por correo).
 - **Contexto (Gonzalo):** "el login no usará magic link. Solo google".
 - **Decisión:** el único método de acceso es Google OAuth. El proveedor de correo de Supabase se desactiva (`[auth.email] enable_signup = false`) en dev y prod, para que no quede habilitado un método que no se usa. Apple sigue diferido (D-005).
@@ -204,7 +204,7 @@ Reglas:
 - **Razón:** frontend delgado; una sola implementación de las reglas y los cálculos, protegida por la RLS; costo USD 0 (PostgREST viene incluido).
 
 ### D-029 — Dos repos y un equipo de agentes
-- **Fecha:** 2026-10-09 · **Estado:** Firme
+- **Fecha:** 2026-10-09 · **Estado:** Superada por D-034
 - **Decisión:** `gonzalogaete/financia-app` (PWA, maqueta, deploy a Cloudflare; es el repo original renombrado) y `gonzalogaete/financia-api` (Supabase y la documentación de producto en `docs/`). Equipo: Claude como PM (especifica, crea issues, revisa PRs y hace merge), agentes `dev-front` y `dev-back`, y Gonzalo como QA. El trabajo vive en GitHub Issues de cada repo, sin tablero. Ramas `feat/<issue>-<slug>` y PR a `develop`; nada se mergea sin la aprobación de QA.
 - **Razón:** contexto acotado por rol y fin del desorden de tickets en archivos.
 ### D-030 — Espacio Personal y espacio Hogar
@@ -220,3 +220,115 @@ Reglas:
   6. **Cuentas:** viven en el espacio de su dueño. Las individuales (por ejemplo, una CuentaRUT) van en Personal; las conjuntas o la caja del hogar, en el Hogar.
   7. Se retiran el "sobre personal privado dentro del hogar" y los movimientos privados en el hogar (D-024, puntos 1 a 3): el Hogar solo tiene lo compartido.
 - **Razón:** seguimiento completo de las finanzas personales sin duplicar el modelo, y con el mismo aislamiento por RLS (el espacio personal tiene un solo miembro).
+
+### D-031 — Sin pronóstico de gastos: sobres con tope y barra de gastado; Resumen como primera pestaña
+- **Fecha:** 2026-10-10 · **Estado:** Firme
+- **Revisa:** D-018 (ritmo por perfil, esperado del día y proyección).
+- **Contexto (Gonzalo):** "habíamos eliminado el proceso de pronosticar gastos, por lo que los sobres no deben tener presupuestado % ni al inicio ni en días… solo serán sobres con un tope máximo de gasto y deben tener una barra que indique cuánto hemos gastado de este sobre y el total debe moverse en base a estos gastos".
+- **Decisión:**
+  1. Un sobre = nombre, grupo, ícono, color y **tope del período** (la asignación). No hay ritmo, perfil, porcentaje ni días, ni marcador de "esperado", ni proyección al cierre.
+  2. Cada sobre muestra una **barra de gastado contra tope** (ok, cerca del tope, excedido). El total del espacio se mueve con los gastos.
+  3. La **primera pestaña es Resumen**: totales con gráficos (dona de distribución y barras por sobre) y un **acceso rápido para agregar un gasto a un sobre**.
+  4. La maqueta v1 está desactualizada en estos puntos; se actualiza la pantalla Resumen antes de construirla.
+- **Impacto:** se retiran del backend y del frontend `pace_profile`, `pace_share` y `pace_days`.
+
+### D-032 — Modelo canónico de Metodología; reconstrucción por capas
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-022/D-028 (los cálculos siguen en `api`), D-030 (puntos 4 y 5), D-031 (se mantiene: sin pronóstico).
+- **Contexto (Gonzalo):** "estamos trabajando cada módulo como aislado". Comparó el esquema con el diseño de `proyectos/Metodologia` (25 tablas, 262 comprobaciones).
+- **Decisión:**
+  1. Se adopta ese modelo como canónico, adaptado a Supabase. Solo `transactions` guarda hechos; saldos, avance y exigencia se calculan. Lo que se define una vez se versiona (montos fijos, reparto, sueldo).
+  2. **Espacios:** Personal y Hogar como el mismo tenant (`households.kind`, D-030), en lugar de `household_id` nulo. Roles del Hogar: **owner y editor** (sin viewer).
+  3. **Gastos del hogar:** se pagan desde la **cuenta conjunta del hogar**, financiada con aportes. Un aporte son dos transacciones unidas: salida personal y entrada al hogar. Se retiran "pagó X", el balance entre miembros y `settlements`.
+  4. **Privacidad:** cada miembro ve **cuánto aporta cada uno**, nunca el sueldo ni qué porcentaje del sueldo representa.
+  5. **Período:** mes calendario (`YYYY-MM`). Se retiran `cycle_start_day`, `income_lookahead_days` y las reglas de pago.
+  6. **Solo Chile y solo CLP:** sin país ni moneda por usuario. USD y UF solo como conversión, con tasas de la CMF.
+  7. **Reconstrucción desde cero** (no había datos reales): una migración base por capa. Orden: 1) identidad, espacios e invitaciones; 2) cuentas y sobres; 3) transacciones; 4) hogar, reparto y aportes; 5) automatización, recurrentes y metas. Se conservan los usuarios de Auth y su Hogar.
+- **Razón:** un modelo integrado en vez de módulos que no se hablan; las pruebas de Metodología sirven de especificación.
+
+### D-033 — Acceso con Google y con correo y clave
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-027 (solo Google).
+- **Decisión:** Google y correo con clave, con confirmación de correo obligatoria y clave de 8+ caracteres con letras y números. Quien entró con Google puede crear una clave desde Ajustes. Supabase vincula ambos métodos sobre la misma persona cuando el correo está verificado.
+- **Pendiente:** con el envío por defecto de Supabase (plan Free), los correos solo llegan a miembros de la organización (unos 2 por hora) y las plantillas no se pueden cambiar. Para Ayleen y la familia hace falta SMTP propio (por ejemplo, Gmail con clave de aplicación, sin costo).
+
+### D-034 — Sin agentes: el PM desarrolla en su sesión
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-029 (equipo de agentes).
+- **Contexto (Gonzalo):** "veo que los agentes gastan muchos tokens, así que vamos a cambiar la metodología".
+- **Decisión:** Claude es PM y desarrolla el backend y el frontend de cada capa en una sola sesión, sin subagentes. Gonzalo es QA. Se mantienen los dos repos, una rama por capa y PR a `develop`, que se mergea con la aprobación de QA.
+- **Razón:** cada agente partía de cero y releía todo el contexto; el PM ya lo tiene.
+
+### D-035 — Capa 2: cuentas, sobres de gasto, primer ingreso y Home integrador
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-032 (puntos 6 y 7: orden de capas y monedas), D-007 (tasas CMF).
+- **Contexto (Gonzalo):** "es importante que los módulos no sean independientes entre sí, no crees tablas nuevas, la primera pantalla o home resume todos los módulos".
+- **Decisión:**
+  1. **Cuentas:** débito, crédito (saldo negativo = deuda) o solo seguimiento (fuera del presupuesto); sin efectivo. Banco opcional, de la lista de la CMF (función fija, sin tabla). Solo CLP.
+  2. **Sobres solo de gasto:** controlan lo que se destina a cada cosa; el histórico muestra si te pasaste. No hay sobres de ingreso: el ingreso es un tipo de movimiento (`transactions.kind`).
+  3. **Monto mensual por versiones** (`envelope_plans`) en **CLP o UF**; la UF se convierte con el valor del día 1 del mes. Un mes puede tener un asignado distinto (`envelope_months`) sin tocar el plan. USD no es prioridad.
+  4. **Primer ingreso:** sueldo líquido y día de pago (`user_salaries`, privado), cuentas con su saldo de hoy (queda como transacción `opening`) y sobres sugeridos. El día de pago solo sirve para esperar el ingreso y avisar si no llegó; el período sigue siendo el mes calendario.
+  5. **Sin tablas fuera del modelo canónico.** La única extra es `exchange_rates` (ya decidida en D-007), que llena la Edge Function `fx-sync` desde la CMF (respaldo mindicador.cl), llamada a diario por el workflow keepalive.
+  6. **Home integrador:** cada capa agrega su resumen al Home (`api.home`) y enlaza a su detalle. Botón de perfil en la cabecera; "Metas" pasa a llamarse **Ahorros**.
+  7. **Orden de capas:** 3) movimientos e histórico ("te sobraron X"); 4) metas y Ahorros (proyección en meses; una meta puede ligarse a una cuenta); luego reparto del hogar y automatización.
+
+### D-036 — Capa 3: movimientos, histórico de sobres y cierre del mes
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-035 (punto 7).
+- **Decisión:**
+  1. **Movimientos** en `transactions`: gasto (negativo, con sobre opcional), ingreso (positivo, sin sobre) y transferencia (dos filas unidas por `transfer_id`, en cuentas del mismo espacio). Pagar la tarjeta es una transferencia, así que el gasto cuenta en su sobre en la fecha de compra. "Dónde" es opcional (`payees`, con autocompletar).
+  2. **Fechas:** se puede registrar con fecha de meses anteriores, nunca futura. Los cálculos se derivan, así que el cierre de un mes cambia si se completa después.
+  3. **"Te sobraron X"** = ingresos menos gastos reales del mes (sin transferencias ni saldo inicial).
+  4. **Sin arrastre:** cada sobre se reinicia cada mes con su monto fijo; lo que sobra o falta queda en el histórico.
+  5. **Gastos sin sobre:** se permiten; el Home avisa y lleva a "Clasificar" (un toque por gasto).
+  6. **Home:** suma el cierre del mes anterior, el aviso de gastos sin sobre, los últimos movimientos y "Llegó" en el aviso del sueldo (ingreso ya rellenado).
+  7. Las transferencias entre Personal y Hogar quedan para la capa 4 (aportes).
+  8. **Dinero sin cuenta** (QA de Gonzalo): cada espacio tiene un bolsillo "Sin cuenta" (`accounts.is_unassigned`) para el dinero que no se quiere asignar a una cuenta. Se crea al primer uso, solo cambia su saldo y no se renombra, archiva ni elimina. Así todo movimiento sigue viviendo en una cuenta.
+  9. **Registro con contexto:** el "+" (y el botón de escritorio) llega con el sobre o la cuenta desde donde se entró (detalle del sobre o filtros de Movimientos, que viven en la URL).
+
+### D-037 — Capa 4: Ahorros con metas, apartados y pozo del Hogar
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-035 (punto 7). Tablas canónicas `goals` y `goal_contributions`, adaptadas.
+- **Contexto (Gonzalo):** ahorra en Fintual con aportes mensuales que salen de su ingreso; para el viaje de marzo con Ayleen cada uno junta dinero en sus cuentas, mezclado con todo, o lo juntan en un monto común sabiendo cuánto puso cada uno; a veces no hay objetivo, "ahorramos lo más que podemos".
+- **Decisión:**
+  1. Una meta vive en un espacio. Nombre obligatorio; **objetivo opcional** en CLP o UF (convertido con la UF de hoy); fecha opcional; "cuánto destino al mes" en CLP.
+  2. **Lo que llevas** = saldo de la **cuenta ligada** (opcional; p. ej. Fintual, que se alimenta con transferencias) + lo **apartado**.
+  3. **Apartar** marca dinero que sigue en tus cuentas (opcionalmente en cuál: la cuenta muestra cuánto de su saldo está apartado); **usar** lo descuenta, sin pasar de lo apartado.
+  4. **Pozo del Hogar:** en una meta del Hogar cada miembro aparta lo suyo; se ve el total y cuánto lleva cada uno (no la cuenta de origen del otro). Juntar el dinero no exige una cuenta.
+  5. **Proyección:** con objetivo, "con $X al mes llegas en N meses (mes)", "para llegar a tiempo necesitas $Y al mes" y, con 3 meses de historia, el ritmo real. Sin objetivo: el ritmo y, con fecha, cuánto tendrán entonces.
+
+### D-038 — Capa 5: aportes al Hogar (cierra el MVP)
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-032 (reglas 3 a 7). Tablas canónicas `household_shares`, `household_contributions` y `contribution_outflows`; `envelopes.kind = 'contribution_out'`.
+- **Decisión:**
+  1. **Lo que el Hogar necesita al mes** = lo asignado a sus sobres "gasto fijo del hogar" (`is_mandatory`, en CLP o UF).
+  2. **Reparto por versión:** cada miembro acepta la propuesta o fija su %. La propuesta reparte lo no fijado en proporción a los sueldos del mes; si falta alguno, en partes iguales. Los % fijos no pueden pasar de 100%. Solo se ven porcentajes y montos, nunca sueldos (límite conocido: con dos miembros se puede estimar).
+  3. **Aporte** = gasto en una cuenta personal (sobre "Aporte al hogar", cuyo asignado es lo que te toca) + ingreso en una cuenta del Hogar (o su dinero sin cuenta), unidos. El Hogar ve quién y cuánto, no la cuenta de origen. No se editan por separado: se anulan desde el aporte, y solo quien aportó.
+  4. **Pantallas:** "Aportes al hogar" (en el menú solo si hay Hogar) y una tarjeta en el Home: en Personal, lo que te falta; en el Hogar, lo que falta entre todos.
+- **Pendiente (después del MVP):** aporte automático mensual (`contribution_plans`) y aviso al cambiar un sueldo.
+
+### D-039 — Sobres de pago único y "Pagar"
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Contexto (Gonzalo, QA):** suscripciones, arriendo y cuentas se pagan una vez al mes; registrarlos debe ser un toque.
+- **Decisión:**
+  1. `envelopes.pays_once` (columna, no tabla nueva). Los sugeridos la traen en Suscripciones, Vivienda y Servicios.
+  2. Mientras lo gastado no cubra lo asignado del mes, el sobre ofrece **Pagar** (Presupuesto y detalle del sobre, solo el mes actual): un gasto de hoy por lo que falta, en la cuenta con que se pagó la última vez (o la primera abierta, o sin cuenta). Monto y cuenta editables. Cubierto, muestra "Pagado".
+  3. El Home (tarjeta Presupuesto) avisa cuántos pagos quedan y por cuánto.
+
+### D-040 — Sobres fijos visibles, eliminar sobres con gastos y saldo antes de aportar
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Contexto (Gonzalo, QA):** Aportes decía que el Hogar necesita $380.000 sin que se viera de dónde salía; un sobre creado por error no se encontraba cómo borrar; al aportar no se sabía cómo quedaba la cuenta.
+- **Decisión:**
+  1. Presupuesto muestra el total de cada grupo y, en el Hogar, la tarjeta "Gastos fijos del hogar" (lleva a Aportes). Aportes explica que es la suma de los sobres fijos y lleva a ellos.
+  2. "Eliminar sobre" en el detalle del sobre. Sin gastos, confirma. Con gastos, se elige: pasarlos a otro sobre, dejarlos sin sobre (se clasifican después) o eliminarlos con el sobre. El sobre "Aporte al hogar" no se elimina.
+  3. En Personal, el sobre "Aporte al hogar" dice "Te falta aportar $X" o "Aportado este mes" y lleva a Aportes.
+  4. Aportar y Pagar muestran, antes de confirmar, el saldo de hoy → el saldo después de cada cuenta, y avisan si una de débito queda en negativo.
+
+### D-041 — Metas con cuenta: Depositar y Retirar son transferencias
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Revisa:** D-037 (punto 3).
+- **Contexto (Gonzalo, QA):** en una meta ligada a Fintual, "Apartar" pedía dónde queda el dinero pero no de dónde sale, y no registraba la salida.
+- **Decisión:**
+  1. Meta **con cuenta ligada:** los botones son **Depositar** y **Retirar**. Cada uno es una transferencia (`create_transfer`) entre la cuenta ligada y otra del mismo espacio (o sin cuenta), con nota "Ahorro: {meta}" o "Retiro: {meta}". Queda en Movimientos, la meta avanza con el saldo y antes de confirmar se ve cómo quedan las dos cuentas.
+  2. Meta **sin cuenta:** se mantienen Apartar y Usar (marcar dinero que sigue en tu cuenta), con textos que lo aclaran y la sugerencia de ligar una cuenta para mover el dinero de verdad.
+  3. Sin cambios en la base: los apartados antiguos de metas con cuenta siguen sumando y se pueden borrar desde la meta.

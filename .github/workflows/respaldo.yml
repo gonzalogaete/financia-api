@@ -1,0 +1,62 @@
+# Respaldo semanal cifrado de PROD (el plan Free no tiene restauración a un punto en el tiempo).
+# Vuelca roles, esquema y datos (incluye los usuarios de Auth), los cifra con AES-256 (gpg,
+# clave simétrica) y los guarda 90 días como artifact privado del repo. Nada queda sin cifrar.
+# Secretos: PROD_DB_URL (Session pooler, IPv4) y BACKUP_PASSPHRASE. Restaurar: docs/RESPALDOS.md.
+name: respaldo-prod
+
+on:
+  schedule:
+    - cron: '23 7 * * 0' # domingos, 04:23 hora de Chile (aprox.)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo-prod
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Revisar secretos
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$DB_URL" ] || { echo '::error::Falta el secreto PROD_DB_URL'; exit 1; }
+          [ ${#PASSPHRASE} -ge 20 ] || { echo '::error::BACKUP_PASSPHRASE falta o tiene menos de 20 caracteres'; exit 1; }
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.120.0
+
+      - name: Volcar prod
+        env:
+          DB_URL: ${{ secrets.PROD_DB_URL }}
+        run: |
+          mkdir -p respaldo
+          supabase db dump --db-url "$DB_URL" -f respaldo/roles.sql --role-only
+          supabase db dump --db-url "$DB_URL" -f respaldo/schema.sql
+          supabase db dump --db-url "$DB_URL" -f respaldo/data.sql --use-copy --data-only
+          wc -c respaldo/*.sql
+
+      - name: Cifrar y borrar lo plano
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          name="financia-prod-$(date -u +%Y-%m-%d)"
+          tar -czf "$name.tar.gz" -C respaldo .
+          printf '%s' "$PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "$name.tar.gz.gpg" "$name.tar.gz"
+          shred -u "$name.tar.gz" respaldo/*.sql
+          echo "NAME=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.tar.gz.gpg
+          retention-days: 90
+          if-no-files-found: error

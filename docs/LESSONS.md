@@ -88,6 +88,30 @@ Formato:
 - **Solución:** no se reescribió la historia (ya estaba pusheado; es cosmético).
 - **Regla going forward:** el archivo del mensaje de commit se escribe con la herramienta Write del agente o con `[IO.File]::WriteAllText(ruta, texto, [Text.UTF8Encoding]::new($false))`. Nunca con `Set-Content`/`Out-File`.
 
+### L-010 — El PM olvidó lecciones ya registradas al coordinar agentes
+- **Fecha:** 2026-10-10
+- **Área:** proceso del PM / agentes
+- **Síntoma:** se volvió a silenciar `git push` (`-q`, `2>$null`) pese a L-004, y los `CLAUDE.md` de los agentes no les pedían leer `LESSONS.md` ni `HOW_WE_WORK.md`.
+- **Causa:** al dividir en repos (D-029) las lecciones quedaron solo en `financia-api/docs` y nadie las tenía en su lista de lectura.
+- **Solución:** `HOW_WE_WORK.md` copiado en ambos repos; los `CLAUDE.md` de los dos agentes exigen leer `LESSONS.md` y `HOW_WE_WORK.md` antes de cada tarea.
+- **Regla going forward:** el PM relee `LESSONS.md` antes de cada tanda de trabajo, y cada issue nuevo recuerda las lecciones de su área.
+
+### L-011 — Exceso de tests automáticos
+- **Fecha:** 2026-10-10
+- **Área:** tests / agentes
+- **Síntoma:** los agentes escribían entre 40 y 100 tests por ticket, con costo de tiempo y de uso, repitiendo el flujo normal.
+- **Causa:** no había un límite explícito; la regla "testear antes de commitear" se interpretó como cobertura exhaustiva.
+- **Solución:** límite de 20 tests por ticket (ver REGLAS).
+- **Regla going forward:** máximo 20 tests, representativos y de casos borde. La mayor parte del testeo la hace Gonzalo como QA.
+
+### L-012 — La secret key falla desde PowerShell y el plan Free no deja cambiar plantillas
+- **Fecha:** 2026-10-13
+- **Área:** Supabase / scripts
+- **Síntoma:** (1) `Invoke-RestMethod` con la secret key respondió "Forbidden use of secret API key in browser"; (2) `config push` falló con "Email template modification is not available for free tier projects using the default email provider".
+- **Causa:** (1) Supabase rechaza la secret key si el user-agent parece de navegador, y el de PowerShell incluye "Mozilla". La key no quedó expuesta: la petición no salió del equipo con otro destino. (2) Restricción del plan Free sin SMTP propio.
+- **Solución:** (1) usar Node (`fetch`) o curl para llamadas con la secret key; (2) dejar las plantillas comentadas en `config.toml` hasta tener SMTP.
+- **Regla going forward:** llamadas con la secret key, siempre desde Node o curl. Las plantillas de correo dependen de configurar SMTP.
+
 ---
 
 ## Observaciones de seguridad (SEC)
@@ -97,3 +121,8 @@ Formato:
 - **Detalle:** con acceso al panel de Supabase o a la secret key se leen todas las filas, porque la RLS no aplica al rol de servicio.
 - **Mitigación actual:** transparencia con los usuarios; la secret key solo en Edge Functions y secrets de CI; 2FA obligatorio en GitHub, Supabase, GCP y Cloudflare.
 - **Mitigación futura:** cumplimiento de la Ley 21.719, cifrado en el cliente de los campos de texto libre (descripciones, notas) y registro de accesos administrativos.
+
+
+## REGLAS
+- **REDUCCIÓN DE TOKENS**: No debes hacer test de los cambios, el tope son 20 test. Y deben ser representativos y posibles casos bordes. La mayor parte del testeo la hace Gonzalo (QA).
+- **Antes de cada tarea**, los agentes leen este archivo y `HOW_WE_WORK.md`.

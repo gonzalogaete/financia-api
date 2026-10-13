@@ -1,0 +1,41 @@
+# Evita que Supabase (plan Free) pause dev y prod por inactividad (se pausan tras 7 días).
+# Hace una consulta que llega a Postgres con la publishable key (pública). Sin secretos.
+# Si un proyecto no responde (pausado o caído), el job falla y GitHub avisa por correo.
+name: keepalive
+
+on:
+  schedule:
+    - cron: '17 12 * * *' # diario, 09:17 hora de Chile (aprox.)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [DEV, PROD]
+    steps:
+      - name: Ping ${{ matrix.env }}
+        env:
+          URL: ${{ vars[format('SUPABASE_URL_{0}', matrix.env)] }}
+          KEY: ${{ vars[format('SUPABASE_PUBLISHABLE_KEY_{0}', matrix.env)] }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
+            -X POST "$URL/rest/v1/rpc/institutions" \
+            -H "apikey: $KEY" -H 'Content-Profile: api' -H 'Content-Type: application/json' -d '{}')
+          echo "HTTP $code"
+          # 2xx o 4xx = Postgres respondió (activo). 000 o 5xx = pausado o caído.
+          case "$code" in
+            2??|4??) echo 'Proyecto activo' ;;
+            *) echo "::error::Supabase ${{ matrix.env }} no responde (HTTP $code)"; exit 1 ;;
+          esac
+      # UF y dólar del mes desde la CMF (D-007), en dev y prod.
+      - name: Tasas UF y dólar ${{ matrix.env }}
+        env:
+          URL: ${{ vars[format('SUPABASE_URL_{0}', matrix.env)] }}
+        run: curl -fsS --max-time 60 -X POST "$URL/functions/v1/fx-sync"
