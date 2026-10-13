@@ -314,3 +314,12 @@ Reglas:
   1. `envelopes.pays_once` (columna, no tabla nueva). Los sugeridos la traen en Suscripciones, Vivienda y Servicios.
   2. Mientras lo gastado no cubra lo asignado del mes, el sobre ofrece **Pagar** (Presupuesto y detalle del sobre, solo el mes actual): un gasto de hoy por lo que falta, en la cuenta con que se pagó la última vez (o la primera abierta, o sin cuenta). Monto y cuenta editables. Cubierto, muestra "Pagado".
   3. El Home (tarjeta Presupuesto) avisa cuántos pagos quedan y por cuánto.
+
+### D-040 — Sobres fijos visibles, eliminar sobres con gastos y saldo antes de aportar
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Contexto (Gonzalo, QA):** Aportes decía que el Hogar necesita $380.000 sin que se viera de dónde salía; un sobre creado por error no se encontraba cómo borrar; al aportar no se sabía cómo quedaba la cuenta.
+- **Decisión:**
+  1. Presupuesto muestra el total de cada grupo y, en el Hogar, la tarjeta "Gastos fijos del hogar" (lleva a Aportes). Aportes explica que es la suma de los sobres fijos y lleva a ellos.
+  2. "Eliminar sobre" en el detalle del sobre. Sin gastos, confirma. Con gastos, se elige: pasarlos a otro sobre, dejarlos sin sobre (se clasifican después) o eliminarlos con el sobre. El sobre "Aporte al hogar" no se elimina.
+  3. En Personal, el sobre "Aporte al hogar" dice "Te falta aportar $X" o "Aportado este mes" y lleva a Aportes.
+  4. Aportar y Pagar muestran, antes de confirmar, el saldo de hoy → el saldo después de cada cuenta, y avisan si una de débito queda en negativo.

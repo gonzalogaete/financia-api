@@ -417,6 +417,18 @@ async function main() {
       JSON.stringify([paidLine, pendingAfter]),
     )
 
+    // ── Fix: eliminar un sobre con gastos ───────────────────────────────────────────────────
+    const superBefore = (await rpc('budget', a.token, { p_space_id: personalA, p_month: thisMonth })).data?.find((x) => x.envelope_id === env.data)
+    const noChoice = await rpc('delete_envelope', a.token, { p_envelope_id: netflix.data })
+    const moved = await rpc('delete_envelope', a.token, { p_envelope_id: netflix.data, p_movements: 'move', p_move_to: env.data })
+    const afterDelete = (await rpc('budget', a.token, { p_space_id: personalA, p_month: thisMonth })).data ?? []
+    check(
+      'un sobre con gastos pide elegir (P0001); al moverlos, el otro sobre los recibe',
+      noChoice.code === 'P0001' && moved.status < 300 && !afterDelete.some((x) => x.envelope_id === netflix.data) &&
+        afterDelete.find((x) => x.envelope_id === env.data)?.spent === superBefore?.spent + 9990,
+      JSON.stringify([noChoice, moved.data, superBefore, afterDelete]),
+    )
+
     await rpc('remove_member', b.token, { p_space_id: householdId, p_user_id: a.id })
     const afterRemove = await rpc('my_spaces', a.token)
     check(
