@@ -306,3 +306,11 @@ Reglas:
   3. **Aporte** = gasto en una cuenta personal (sobre "Aporte al hogar", cuyo asignado es lo que te toca) + ingreso en una cuenta del Hogar (o su dinero sin cuenta), unidos. El Hogar ve quién y cuánto, no la cuenta de origen. No se editan por separado: se anulan desde el aporte, y solo quien aportó.
   4. **Pantallas:** "Aportes al hogar" (en el menú solo si hay Hogar) y una tarjeta en el Home: en Personal, lo que te falta; en el Hogar, lo que falta entre todos.
 - **Pendiente (después del MVP):** aporte automático mensual (`contribution_plans`) y aviso al cambiar un sueldo.
+
+### D-039 — Sobres de pago único y "Pagar"
+- **Fecha:** 2026-10-13 · **Estado:** Firme
+- **Contexto (Gonzalo, QA):** suscripciones, arriendo y cuentas se pagan una vez al mes; registrarlos debe ser un toque.
+- **Decisión:**
+  1. `envelopes.pays_once` (columna, no tabla nueva). Los sugeridos la traen en Suscripciones, Vivienda y Servicios.
+  2. Mientras lo gastado no cubra lo asignado del mes, el sobre ofrece **Pagar** (Presupuesto y detalle del sobre, solo el mes actual): un gasto de hoy por lo que falta, en la cuenta con que se pagó la última vez (o la primera abierta, o sin cuenta). Monto y cuenta editables. Cubierto, muestra "Pagado".
+  3. El Home (tarjeta Presupuesto) avisa cuántos pagos quedan y por cuánto.

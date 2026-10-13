@@ -393,6 +393,30 @@ async function main() {
       JSON.stringify(spacesA.data),
     )
 
+    // ── Fix: sobres de pago único ───────────────────────────────────────────────────────────
+    const pending = async () => (await rpc('home', a.token, { p_space_id: personalA })).data?.[0]
+    const before = await pending()
+    const netflix = await rpc('create_envelope', a.token, {
+      p_group_id: groupP.data, p_name: 'Netflix', p_amount: 9990, p_pays_once: true,
+    })
+    const withNetflix = await pending()
+    check(
+      'un sobre de pago único sin pagar queda pendiente en el Home',
+      withNetflix?.pending_payments === before?.pending_payments + 1 &&
+        withNetflix?.pending_amount === before?.pending_amount + 9990,
+      JSON.stringify([before, withNetflix]),
+    )
+    await rpc('update_envelope', a.token, { p_envelope_id: netflix.data, p_name: 'Netflix', p_group_id: groupP.data })
+    await rpc('create_transaction', a.token, { p_account_id: deb?.id, p_kind: 'expense', p_amount: 9990, p_envelope_id: netflix.data })
+    const paidLine = (await rpc('budget', a.token, { p_space_id: personalA, p_month: thisMonth })).data?.find((x) => x.envelope_id === netflix.data)
+    const pendingAfter = await pending()
+    check(
+      'pagarlo lo saca de pendientes y recuerda la cuenta (editar sin la marca la conserva)',
+      paidLine?.pays_once === true && paidLine?.last_account_id === deb?.id && paidLine?.available === 0 &&
+        pendingAfter?.pending_payments === before?.pending_payments,
+      JSON.stringify([paidLine, pendingAfter]),
+    )
+
     await rpc('remove_member', b.token, { p_space_id: householdId, p_user_id: a.id })
     const afterRemove = await rpc('my_spaces', a.token)
     check(
