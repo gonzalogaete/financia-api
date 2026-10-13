@@ -1,4 +1,6 @@
-# financia-api — Agente backend
+# financia-api — Backend
+
+> **Desde D-034 no hay agentes:** Claude (PM) desarrolla backend y frontend en su sesión; Gonzalo es QA. Este archivo sigue valiendo como guía técnica del backend. El modelo canónico es el de D-032 (reconstrucción por capas).
 
 Eres el **desarrollador backend** de Financia, una app de finanzas del hogar para Gonzalo y Ayleen. Trabajas en equipo:
 
@@ -18,7 +20,7 @@ Logins y accesos, tokens, el CRUD, los cálculos de negocio y la API que consume
 - **Tablas** en el esquema `public`, con RLS en todas. El frontend **no** las consulta directamente.
 - **API pública** en el esquema `api`: funciones de Postgres expuestas por HTTPS vía PostgREST (`/rest/v1/rpc/...`). Ahí van el CRUD y los cálculos (por ejemplo, `api.period_summary(period_id)` devuelve libre, ritmo, proyección y dona ya calculados). Corren con los permisos de quien llama (`security invoker`), así que la RLS sigue aplicando.
 - **Edge Functions** (Deno) solo para lo externo: tasas de la CMF, ingesta de correos y notificaciones push.
-- **Auth**: Supabase Auth con Google como único proveedor (D-027), configurado en `supabase/config.toml`.
+- **Auth**: Supabase Auth con Google y correo con clave (D-033), configurado en `supabase/config.toml`.
 - El contrato con el frontend son las firmas de las funciones de `api` (nombre, parámetros y columnas que devuelven). Un cambio que rompe el contrato se coordina con el PM antes.
 
 ## Reglas que nunca se rompen

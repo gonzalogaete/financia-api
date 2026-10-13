@@ -104,6 +104,14 @@ Formato:
 - **Solución:** límite de 20 tests por ticket (ver REGLAS).
 - **Regla going forward:** máximo 20 tests, representativos y de casos borde. La mayor parte del testeo la hace Gonzalo como QA.
 
+### L-012 — La secret key falla desde PowerShell y el plan Free no deja cambiar plantillas
+- **Fecha:** 2026-10-13
+- **Área:** Supabase / scripts
+- **Síntoma:** (1) `Invoke-RestMethod` con la secret key respondió "Forbidden use of secret API key in browser"; (2) `config push` falló con "Email template modification is not available for free tier projects using the default email provider".
+- **Causa:** (1) Supabase rechaza la secret key si el user-agent parece de navegador, y el de PowerShell incluye "Mozilla". La key no quedó expuesta: la petición no salió del equipo con otro destino. (2) Restricción del plan Free sin SMTP propio.
+- **Solución:** (1) usar Node (`fetch`) o curl para llamadas con la secret key; (2) dejar las plantillas comentadas en `config.toml` hasta tener SMTP.
+- **Regla going forward:** llamadas con la secret key, siempre desde Node o curl. Las plantillas de correo dependen de configurar SMTP.
+
 ---
 
 ## Observaciones de seguridad (SEC)
