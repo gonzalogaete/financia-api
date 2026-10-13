@@ -34,9 +34,8 @@ jobs:
             2??|4??) echo 'Proyecto activo' ;;
             *) echo "::error::Supabase ${{ matrix.env }} no responde (HTTP $code)"; exit 1 ;;
           esac
-      # UF y dólar del mes desde la CMF (D-007). Prod se suma cuando se publique el MVP.
+      # UF y dólar del mes desde la CMF (D-007), en dev y prod.
       - name: Tasas UF y dólar ${{ matrix.env }}
-        if: matrix.env == 'DEV'
         env:
           URL: ${{ vars[format('SUPABASE_URL_{0}', matrix.env)] }}
         run: curl -fsS --max-time 60 -X POST "$URL/functions/v1/fx-sync"
