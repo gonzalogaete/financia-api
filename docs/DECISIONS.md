@@ -341,4 +341,39 @@ Reglas:
   2. **Una cuenta, varias metas (Finan-037):** lo que lleva una meta ligada ya no es el saldo completo de la cuenta. Cada meta tiene un monto **asignado** en la cuenta, que son apartados con `account_id` igual a la cuenta. Una meta por cuenta **recibe el resto** (`goals.takes_remainder`); si ninguna lo recibe, sobra un monto **sin asignar**. Lo asignado no pasa del saldo.
   3. Depositar o retirar en una cuenta compartida asigna o desasigna a esa meta en la misma operación (`api.goal_transfer`).
   4. Las metas que ya tenían cuenta pasan a "recibir el resto". Así una cuenta con una sola meta se ve igual, y se corrige la doble suma cuando había apartados en la misma cuenta.
-- **Tickets futuros** (cuotas, cartolas, rendimiento, correos del banco): en `proyectos/Metodologia/tickets`, Finan-038 a 041.
+- **Tickets futuros** (cartolas, rendimiento, correos del banco): en `proyectos/Metodologia/tickets`, Finan-039 a 041. Las cuotas (Finan-038) quedaron en D-043.
+
+### D-043 — Compras en cuotas con tarjeta de crédito
+- **Fecha:** 2026-10-20 · **Estado:** Firme
+- **Completa:** D-009 (cuotas en el período de su facturación).
+- **Decisión:**
+  1. **Sin tabla nueva.** La compra es un solo movimiento por el total, y sabe en cuántas cuotas se paga (`transactions.installments`, de 2 a 48) y en qué mes se factura la primera (`transactions.installments_from`). Solo un gasto en tarjeta de crédito va en cuotas.
+  2. **Deuda y presupuesto:** la tarjeta debe el total desde el día de la compra. El presupuesto, el Home, el flujo y el histórico cuentan cada cuota en el mes en que se factura. Todo sale de un solo cálculo, la vista `public.monthly_spending`. Las cuotas se derivan; nunca se guardan filas futuras.
+  3. **Cuota:** es el total dividido en partes iguales, y la última absorbe el redondeo. Con interés se ingresa el valor de la cuota y el total pasa a ser cuotas × cuota.
+  4. **Primera cuota:** cada tarjeta guarda su día de facturación (`accounts.statement_day`). Lo comprado hasta ese día se factura ese mes, y lo comprado después, el siguiente; sin día de facturación, el mes siguiente. Siempre se puede cambiar, entre el mes de la compra y 12 meses después.
+  5. **Dónde se ve:**
+     - En Movimientos, la compra aparece una vez, por el total, el día en que se hizo. Cada mes con cuota muestra "Cuotas de este mes", y "Salió" cuenta solo la cuota.
+     - En Cuentas, cada tarjeta muestra su deuda total y las compras en curso.
+     - En el Home aparece "Cuotas este mes · el próximo".
+- **Fuera de alcance:** prepagar cuotas, la fecha de pago y la vista de liquidez, devoluciones, y separar el interés como gasto aparte. Tampoco se registran compras en cuotas que ya venían de antes (no hay ninguna).
+
+### D-044 — Tarjetas de crédito aparte de tu dinero, con cupo; tema elegido por la persona
+- **Fecha:** 2026-10-20 · **Estado:** Firme
+- **Revisa:** D-009 (el saldo ya no resta la deuda) y el modo oscuro de la tanda visual.
+- **Decisión:**
+  1. **Saldo = tu dinero:** "Saldo en cuentas" (Home), "Saldo para el presupuesto" (Cuentas), el saldo del flujo y el saldo día a día suman débito y dinero sin cuenta. La deuda de las tarjetas va aparte.
+  2. **Cupo:** cada tarjeta puede guardar su cupo total (`accounts.credit_limit`). Lo disponible es el cupo menos la deuda. Cuentas muestra por tarjeta "Debes $X", una barra de cupo usado y "Disponible $Y de $Z". El Home muestra la deuda en tarjetas y el cupo disponible.
+  3. **Pagar la tarjeta** sigue siendo una transferencia (D-009): sale de tu dinero y baja la deuda, y aparece en las dos cuentas. No cuenta como gasto otra vez, porque las compras y las cuotas ya contaron en el presupuesto. El botón "Pagar" propone lo del mes (las cuotas que se facturan más las compras de una vez) o toda la deuda.
+  4. **Tema:** la app parte en claro. La persona elige Claro, Oscuro o "Teléfono" (sigue al sistema) en el menú del perfil. Antes seguía al sistema por defecto, y un iPhone en oscuro dejaba la app en oscuro sin que nadie lo eligiera.
+
+### D-045 — Sobre de tarjeta en Presupuesto y "Créditos" en el Home
+- **Fecha:** 2026-10-20 · **Estado:** Firme
+- **Revisa:** D-044 (punto 2: el detalle de la tarjeta deja Cuentas).
+- **Decisión:**
+  1. **Sobre de tarjeta:** cada tarjeta de crédito tiene un sobre propio en Presupuesto, en el grupo "Tarjetas", con el cupo como tope y el cupo usado (la deuda) como lo gastado. Cada compra usa cupo y cada pago lo libera.
+     - Se arma solo desde la tarjeta: no hay filas nuevas, así que no se descuadra al renombrarla o archivarla.
+     - No suma a los totales del mes ni se elige al registrar un gasto, porque las compras ya cuentan en su sobre de siempre. Si sumara, el presupuesto contaría dos veces.
+     - Una tarjeta sin cupo muestra "Agrega el cupo".
+  2. **Página de la tarjeta** (`/tarjetas/:id`): cupo disponible, Pagar, Registrar compra, las cuotas de los próximos 6 meses, las compras en cuotas y los movimientos del mes.
+  3. **Home, tarjeta "Créditos":** lo que debes, el cupo disponible, el cupo usado de cada tarjeta y un gráfico de barras de las cuotas que se facturan los próximos 6 meses. Es una sola serie, sin leyenda, y solo rotula el mes actual y el mayor.
+  4. **Cuentas:** la tarjeta queda solo en la lista, con "Debes $X". Su cupo, sus cuotas y Pagar están en el sobre de tarjeta.

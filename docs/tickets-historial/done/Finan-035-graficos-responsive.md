@@ -2,12 +2,12 @@
 
 | Campo | Valor |
 |---|---|
-| **Estado** | en validación (Gonzalo) |
+| **Estado** | done |
 | **Tipo** | fix |
 | **Complejidad** | 1 de 7 (la más simple) |
 | **Creado** | 2026-10-19 |
 | **Iniciado** | 2026-10-19 |
-| **Cerrado** | — |
+| **Cerrado** | 2026-10-19 |
 | **Depende de** | — |
 
 ## Descripción
