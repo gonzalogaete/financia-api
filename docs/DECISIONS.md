@@ -365,3 +365,15 @@ Reglas:
   2. **Cupo:** cada tarjeta puede guardar su cupo total (`accounts.credit_limit`). Lo disponible es el cupo menos la deuda. Cuentas muestra por tarjeta "Debes $X", una barra de cupo usado y "Disponible $Y de $Z". El Home muestra la deuda en tarjetas y el cupo disponible.
   3. **Pagar la tarjeta** sigue siendo una transferencia (D-009): sale de tu dinero y baja la deuda, y aparece en las dos cuentas. No cuenta como gasto otra vez, porque las compras y las cuotas ya contaron en el presupuesto. El botón "Pagar" propone lo del mes (las cuotas que se facturan más las compras de una vez) o toda la deuda.
   4. **Tema:** la app parte en claro. La persona elige Claro, Oscuro o "Teléfono" (sigue al sistema) en el menú del perfil. Antes seguía al sistema por defecto, y un iPhone en oscuro dejaba la app en oscuro sin que nadie lo eligiera.
+
+### D-045 — Sobre de tarjeta en Presupuesto y "Créditos" en el Home
+- **Fecha:** 2026-10-20 · **Estado:** Firme
+- **Revisa:** D-044 (punto 2: el detalle de la tarjeta deja Cuentas).
+- **Decisión:**
+  1. **Sobre de tarjeta:** cada tarjeta de crédito tiene un sobre propio en Presupuesto, en el grupo "Tarjetas", con el cupo como tope y el cupo usado (la deuda) como lo gastado. Cada compra usa cupo y cada pago lo libera.
+     - Se arma solo desde la tarjeta: no hay filas nuevas, así que no se descuadra al renombrarla o archivarla.
+     - No suma a los totales del mes ni se elige al registrar un gasto, porque las compras ya cuentan en su sobre de siempre. Si sumara, el presupuesto contaría dos veces.
+     - Una tarjeta sin cupo muestra "Agrega el cupo".
+  2. **Página de la tarjeta** (`/tarjetas/:id`): cupo disponible, Pagar, Registrar compra, las cuotas de los próximos 6 meses, las compras en cuotas y los movimientos del mes.
+  3. **Home, tarjeta "Créditos":** lo que debes, el cupo disponible, el cupo usado de cada tarjeta y un gráfico de barras de las cuotas que se facturan los próximos 6 meses. Es una sola serie, sin leyenda, y solo rotula el mes actual y el mayor.
+  4. **Cuentas:** la tarjeta queda solo en la lista, con "Debes $X". Su cupo, sus cuotas y Pagar están en el sobre de tarjeta.
