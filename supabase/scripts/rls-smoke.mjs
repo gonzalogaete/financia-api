@@ -196,6 +196,7 @@ async function main() {
 
     // ── Capa 3: movimientos ─────────────────────────────────────────────────────────────────
     const deb = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Débito', p_type: 'debit', p_opening_balance: 500000 })).data?.[0]
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
     const visa = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Visa', p_type: 'credit' })).data?.[0]
     await rpc('create_transaction', a.token, { p_account_id: visa?.id, p_kind: 'expense', p_amount: 30000, p_envelope_id: env.data })
     const balances = await rpc('accounts', a.token, { p_space_id: personalA })
@@ -484,6 +485,41 @@ async function main() {
         split037[depto] === 700000 && split037[viaje] === 300000 && overAlloc.code === '22023' &&
         afterDeposit[viaje] === 400000 && afterDeposit[depto] === 700000,
       JSON.stringify([before037[depto], before037[viaje], split037[depto], split037[viaje], overAlloc.code, afterDeposit[depto], afterDeposit[viaje]]),
+    )
+
+    // ── Finan-038: compras en cuotas ────────────────────────────────────────────────────────
+    const addMonths = (m, n) => {
+      const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1))
+      return d.toISOString().slice(0, 7)
+    }
+    const cuotasCard = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Visa cuotas', p_type: 'credit', p_statement_day: 31 })).data?.[0]
+    const tech = (await rpc('create_envelope', a.token, { p_group_id: groupP.data, p_name: 'Tecnología' })).data
+    const balanceOf = async (id) => ((await rpc('accounts', a.token, { p_space_id: personalA })).data ?? []).find((x) => x.id === id)?.balance
+    const techSpent = async (m) => ((await rpc('budget', a.token, { p_space_id: personalA, p_month: m })).data ?? []).find((x) => x.envelope_id === tech)?.spent
+    const notebook = await rpc('create_transaction', a.token, { p_kind: 'expense', p_amount: 600000, p_account_id: cuotasCard?.id, p_envelope_id: tech, p_installments: 6 })
+    const months038 = await Promise.all([0, 1, 5, 6].map((n) => techSpent(addMonths(thisMonth, n))))
+    const debt038 = await balanceOf(cuotasCard?.id)
+    const fromDefault = ((await rpc('transactions', a.token, { p_space_id: personalA, p_account_id: cuotasCard?.id })).data ?? [])[0]?.installments_from
+    const onDebit = await rpc('create_transaction', a.token, { p_kind: 'expense', p_amount: 1000, p_account_id: deb?.id, p_installments: 3 })
+    const plansByC = await rpc('installments', c.token, { p_space_id: personalA })
+    check(
+      'una compra en 6 cuotas: deuda completa al tiro y $100.000 por mes en el sobre; solo en crédito; otro usuario no ve las cuotas',
+      notebook.status < 300 && debt038 === -600000 && fromDefault === thisMonth &&
+        JSON.stringify(months038) === JSON.stringify([100000, 100000, 100000, 0]) &&
+        onDebit.code === '22023' && plansByC.code === '42501',
+      JSON.stringify([notebook.code, debt038, fromDefault, months038, onDebit.code, plansByC.code]),
+    )
+    await rpc('update_transaction', a.token, { p_id: notebook.data, p_amount: 660000, p_date: today, p_account_id: cuotasCard?.id, p_envelope_id: tech, p_installments: 6, p_installments_from: addMonths(thisMonth, 1) })
+    const plan038 = ((await rpc('installments', a.token, { p_space_id: personalA, p_month: addMonths(thisMonth, 2) })).data ?? [])[0]
+    const withInterest = [await techSpent(thisMonth), await techSpent(addMonths(thisMonth, 1)), await balanceOf(cuotasCard?.id)]
+    await rpc('delete_transaction', a.token, { p_id: notebook.data })
+    const afterDelete038 = [await techSpent(addMonths(thisMonth, 1)), await balanceOf(cuotasCard?.id)]
+    check(
+      'con interés (6 × $110.000) cuenta $110.000 por mes y la deuda es $660.000; anular borra deuda y cuotas',
+      JSON.stringify(withInterest) === JSON.stringify([0, 110000, -660000]) &&
+        plan038?.installment_no === 2 && plan038?.billed === 220000 && plan038?.remaining === 440000 &&
+        JSON.stringify(afterDelete038) === JSON.stringify([0, 0]),
+      JSON.stringify([withInterest, plan038, afterDelete038]),
     )
 
     await rpc('remove_member', b.token, { p_space_id: householdId, p_user_id: a.id })
