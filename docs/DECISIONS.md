@@ -341,4 +341,18 @@ Reglas:
   2. **Una cuenta, varias metas (Finan-037):** lo que lleva una meta ligada ya no es el saldo completo de la cuenta. Cada meta tiene un monto **asignado** en la cuenta, que son apartados con `account_id` igual a la cuenta. Una meta por cuenta **recibe el resto** (`goals.takes_remainder`); si ninguna lo recibe, sobra un monto **sin asignar**. Lo asignado no pasa del saldo.
   3. Depositar o retirar en una cuenta compartida asigna o desasigna a esa meta en la misma operación (`api.goal_transfer`).
   4. Las metas que ya tenían cuenta pasan a "recibir el resto". Así una cuenta con una sola meta se ve igual, y se corrige la doble suma cuando había apartados en la misma cuenta.
-- **Tickets futuros** (cuotas, cartolas, rendimiento, correos del banco): en `proyectos/Metodologia/tickets`, Finan-038 a 041.
+- **Tickets futuros** (cartolas, rendimiento, correos del banco): en `proyectos/Metodologia/tickets`, Finan-039 a 041. Las cuotas (Finan-038) quedaron en D-043.
+
+### D-043 — Compras en cuotas con tarjeta de crédito
+- **Fecha:** 2026-10-20 · **Estado:** Firme
+- **Completa:** D-009 (cuotas en el período de su facturación).
+- **Decisión:**
+  1. **Sin tabla nueva.** La compra es un solo movimiento por el total, y sabe en cuántas cuotas se paga (`transactions.installments`, de 2 a 48) y en qué mes se factura la primera (`transactions.installments_from`). Solo un gasto en tarjeta de crédito va en cuotas.
+  2. **Deuda y presupuesto:** la tarjeta debe el total desde el día de la compra. El presupuesto, el Home, el flujo y el histórico cuentan cada cuota en el mes en que se factura. Todo sale de un solo cálculo, la vista `public.monthly_spending`. Las cuotas se derivan; nunca se guardan filas futuras.
+  3. **Cuota:** es el total dividido en partes iguales, y la última absorbe el redondeo. Con interés se ingresa el valor de la cuota y el total pasa a ser cuotas × cuota.
+  4. **Primera cuota:** cada tarjeta guarda su día de facturación (`accounts.statement_day`). Lo comprado hasta ese día se factura ese mes, y lo comprado después, el siguiente; sin día de facturación, el mes siguiente. Siempre se puede cambiar, entre el mes de la compra y 12 meses después.
+  5. **Dónde se ve:**
+     - En Movimientos, la compra aparece una vez, por el total, el día en que se hizo. Cada mes con cuota muestra "Cuotas de este mes", y "Salió" cuenta solo la cuota.
+     - En Cuentas, cada tarjeta muestra su deuda total y las compras en curso.
+     - En el Home aparece "Cuotas este mes · el próximo".
+- **Fuera de alcance:** prepagar cuotas, la fecha de pago y la vista de liquidez, devoluciones, y separar el interés como gasto aparte. Tampoco se registran compras en cuotas que ya venían de antes (no hay ninguna).
