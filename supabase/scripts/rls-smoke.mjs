@@ -522,6 +522,22 @@ async function main() {
       JSON.stringify([withInterest, plan038, afterDelete038]),
     )
 
+    // ── Finan-042: tarjetas aparte, con cupo ────────────────────────────────────────────────
+    const homeOf = async () => (await rpc('home', a.token, { p_space_id: personalA })).data?.[0]
+    const before042 = await homeOf()
+    const master = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Master cupo', p_type: 'credit', p_credit_limit: 1000000 })).data?.[0]
+    await rpc('create_transaction', a.token, { p_kind: 'expense', p_amount: 300000, p_account_id: master?.id })
+    const bought042 = await homeOf()
+    await rpc('create_transfer', a.token, { p_from_account_id: deb?.id, p_to_account_id: master?.id, p_space_id: personalA, p_amount: 100000 })
+    const paid042 = await homeOf()
+    check(
+      'la deuda de la tarjeta no resta del saldo; pagarla sale de tu dinero y libera cupo',
+      bought042?.balance === before042?.balance && paid042?.balance === before042?.balance - 100000 &&
+        bought042?.credit_available === (before042?.credit_available ?? 0) + 700000 &&
+        paid042?.credit_available === bought042.credit_available + 100000 && master?.credit_limit === 1000000,
+      JSON.stringify([before042?.balance, bought042?.balance, paid042?.balance, before042?.credit_available, bought042?.credit_available, paid042?.credit_available]),
+    )
+
     await rpc('remove_member', b.token, { p_space_id: householdId, p_user_id: a.id })
     const afterRemove = await rpc('my_spaces', a.token)
     check(

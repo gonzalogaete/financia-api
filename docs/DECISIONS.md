@@ -356,3 +356,12 @@ Reglas:
      - En Cuentas, cada tarjeta muestra su deuda total y las compras en curso.
      - En el Home aparece "Cuotas este mes · el próximo".
 - **Fuera de alcance:** prepagar cuotas, la fecha de pago y la vista de liquidez, devoluciones, y separar el interés como gasto aparte. Tampoco se registran compras en cuotas que ya venían de antes (no hay ninguna).
+
+### D-044 — Tarjetas de crédito aparte de tu dinero, con cupo; tema elegido por la persona
+- **Fecha:** 2026-10-20 · **Estado:** Firme
+- **Revisa:** D-009 (el saldo ya no resta la deuda) y el modo oscuro de la tanda visual.
+- **Decisión:**
+  1. **Saldo = tu dinero:** "Saldo en cuentas" (Home), "Saldo para el presupuesto" (Cuentas), el saldo del flujo y el saldo día a día suman débito y dinero sin cuenta. La deuda de las tarjetas va aparte.
+  2. **Cupo:** cada tarjeta puede guardar su cupo total (`accounts.credit_limit`). Lo disponible es el cupo menos la deuda. Cuentas muestra por tarjeta "Debes $X", una barra de cupo usado y "Disponible $Y de $Z". El Home muestra la deuda en tarjetas y el cupo disponible.
+  3. **Pagar la tarjeta** sigue siendo una transferencia (D-009): sale de tu dinero y baja la deuda, y aparece en las dos cuentas. No cuenta como gasto otra vez, porque las compras y las cuotas ya contaron en el presupuesto. El botón "Pagar" propone lo del mes (las cuotas que se facturan más las compras de una vez) o toda la deuda.
+  4. **Tema:** la app parte en claro. La persona elige Claro, Oscuro o "Teléfono" (sigue al sistema) en el menú del perfil. Antes seguía al sistema por defecto, y un iPhone en oscuro dejaba la app en oscuro sin que nadie lo eligiera.
