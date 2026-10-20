@@ -457,6 +457,15 @@ async function main() {
         reorderByC.code === '42501',
       JSON.stringify([ordered.map((x) => [x.name, x.group_id, x.sort_order]), reorderByC.code]),
     )
+    const groupsBefore = ((await rpc('envelope_groups', a.token, { p_space_id: personalA })).data ?? []).map((x) => x.id)
+    await rpc('reorder_envelope_groups', a.token, { p_space_id: personalA, p_group_ids: [...groupsBefore].reverse() })
+    const groupsAfter = ((await rpc('envelope_groups', a.token, { p_space_id: personalA })).data ?? []).map((x) => x.id)
+    const groupsByC = await rpc('reorder_envelope_groups', c.token, { p_space_id: personalA, p_group_ids: groupsBefore })
+    check(
+      'reordenar grupos fija su orden; otro usuario no puede (42501)',
+      groupsBefore.length > 1 && groupsAfter.join() === [...groupsBefore].reverse().join() && groupsByC.code === '42501',
+      JSON.stringify([groupsBefore, groupsAfter, groupsByC.code]),
+    )
 
     // ── Finan-037: repartir una cuenta entre metas ──────────────────────────────────────────
     const fondo = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Fondo reparto', p_type: 'tracking', p_opening_balance: 1000000 })).data?.[0]
