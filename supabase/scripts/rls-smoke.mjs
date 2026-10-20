@@ -442,6 +442,50 @@ async function main() {
       JSON.stringify([homeNow, flow, days.at(-1), flowByC.code]),
     )
 
+    // ── Finan-036: ordenar sobres ───────────────────────────────────────────────────────────
+    const g2 = (await rpc('create_envelope_group', a.token, { p_space_id: personalA, p_name: 'Orden' })).data
+    const ex = (await rpc('create_envelope', a.token, { p_group_id: g2, p_name: 'Equis' })).data
+    const ey = (await rpc('create_envelope', a.token, { p_group_id: g2, p_name: 'Ye' })).data
+    await rpc('reorder_envelopes', a.token, { p_group_id: g2, p_envelope_ids: [ey, ex] })
+    await rpc('reorder_envelopes', a.token, { p_group_id: groupP.data, p_envelope_ids: [ex, env.data] })
+    const ordered = (await rpc('budget', a.token, { p_space_id: personalA, p_month: thisMonth })).data ?? []
+    const reorderByC = await rpc('reorder_envelopes', c.token, { p_group_id: g2, p_envelope_ids: [ey] })
+    check(
+      'reordenar fija el orden y mueve sobres entre grupos; otro usuario no puede (42501)',
+      ordered.find((x) => x.envelope_id === ex)?.group_id === groupP.data &&
+        ordered.findIndex((x) => x.envelope_id === ex) < ordered.findIndex((x) => x.envelope_id === env.data) &&
+        reorderByC.code === '42501',
+      JSON.stringify([ordered.map((x) => [x.name, x.group_id, x.sort_order]), reorderByC.code]),
+    )
+    const groupsBefore = ((await rpc('envelope_groups', a.token, { p_space_id: personalA })).data ?? []).map((x) => x.id)
+    await rpc('reorder_envelope_groups', a.token, { p_space_id: personalA, p_group_ids: [...groupsBefore].reverse() })
+    const groupsAfter = ((await rpc('envelope_groups', a.token, { p_space_id: personalA })).data ?? []).map((x) => x.id)
+    const groupsByC = await rpc('reorder_envelope_groups', c.token, { p_space_id: personalA, p_group_ids: groupsBefore })
+    check(
+      'reordenar grupos fija su orden; otro usuario no puede (42501)',
+      groupsBefore.length > 1 && groupsAfter.join() === [...groupsBefore].reverse().join() && groupsByC.code === '42501',
+      JSON.stringify([groupsBefore, groupsAfter, groupsByC.code]),
+    )
+
+    // ── Finan-037: repartir una cuenta entre metas ──────────────────────────────────────────
+    const fondo = (await rpc('create_account', a.token, { p_space_id: personalA, p_name: 'Fondo reparto', p_type: 'tracking', p_opening_balance: 1000000 })).data?.[0]
+    const depto = (await rpc('create_goal', a.token, { p_space_id: personalA, p_name: 'Depto', p_account_id: fondo?.id })).data
+    const viaje = (await rpc('create_goal', a.token, { p_space_id: personalA, p_name: 'Viaje', p_account_id: fondo?.id })).data
+    const savedOf = async () => Object.fromEntries(((await rpc('goals', a.token, { p_space_id: personalA })).data ?? []).map((g) => [g.id, g.saved]))
+    const before037 = await savedOf()
+    await rpc('allocate_account', a.token, { p_account_id: fondo?.id, p_allocations: { [viaje]: 300000 }, p_remainder_goal_id: depto })
+    const split037 = await savedOf()
+    const overAlloc = await rpc('allocate_account', a.token, { p_account_id: fondo?.id, p_allocations: { [viaje]: 1200000 }, p_remainder_goal_id: depto })
+    await rpc('goal_transfer', a.token, { p_goal_id: viaje, p_amount: 100000, p_other_account_id: deb?.id })
+    const afterDeposit = await savedOf()
+    check(
+      'una cuenta con dos metas no cuenta el saldo dos veces; el reparto no pasa del saldo y depositar asigna a la meta',
+      before037[depto] === 1000000 && before037[viaje] === 0 &&
+        split037[depto] === 700000 && split037[viaje] === 300000 && overAlloc.code === '22023' &&
+        afterDeposit[viaje] === 400000 && afterDeposit[depto] === 700000,
+      JSON.stringify([before037[depto], before037[viaje], split037[depto], split037[viaje], overAlloc.code, afterDeposit[depto], afterDeposit[viaje]]),
+    )
+
     await rpc('remove_member', b.token, { p_space_id: householdId, p_user_id: a.id })
     const afterRemove = await rpc('my_spaces', a.token)
     check(

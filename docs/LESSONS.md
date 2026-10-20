@@ -126,3 +126,19 @@ Formato:
 ## REGLAS
 - **REDUCCIÓN DE TOKENS**: No debes hacer test de los cambios, el tope son 20 test. Y deben ser representativos y posibles casos bordes. La mayor parte del testeo la hace Gonzalo (QA).
 - **Antes de cada tarea**, los agentes leen este archivo y `HOW_WE_WORK.md`.
+
+### L-013 — Edge headless no baja de unos 500 px de ancho: las capturas "a 360 px" mienten
+- **Fecha:** 2026-10-19
+- **Área:** QA visual / responsive
+- **Síntoma:** con `msedge --headless --window-size=360,…`, todas las pantallas salían cortadas a la derecha, hasta la barra inferior fija. Parecía un desborde general de la app.
+- **Causa:** la ventana headless tiene un ancho mínimo. El viewport real era más ancho y la captura se recortaba a 360 px.
+- **Solución:** cargar la app dentro de un `<iframe>` de exactamente 360 px (página local `app/public/__qa/frame.html`, ignorada por git). La sesión de QA es un usuario temporal de dev, creado y borrado con el script `qa-visual`.
+- **Regla going forward:** para revisar el celular, capturar siempre dentro del iframe de 360 px, nunca con `--window-size` angosto.
+
+### L-014 — Borrar un espacio en cascada choca con el trigger de apartados
+- **Fecha:** 2026-10-19
+- **Área:** base de datos / limpieza administrativa
+- **Síntoma:** `DELETE` de un `households` con metas y apartados en una cuenta respondió 403 "La meta no existe".
+- **Causa:** al borrar en cascada, `goal_contributions.account_id` pasa a null (UPDATE), y su trigger valida una meta que la misma cascada ya borró.
+- **Solución:** borrar primero los `goal_contributions` de las metas del espacio y después el espacio. La app no se ve afectada, porque nunca borra espacios físicamente (usa borrado lógico).
+- **Regla going forward:** en scripts de limpieza, borrar los apartados antes que el espacio.
