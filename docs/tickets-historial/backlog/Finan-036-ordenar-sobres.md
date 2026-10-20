@@ -50,4 +50,4 @@ Botón "Ordenar" en Presupuesto. En ese modo las filas no navegan, y al terminar
 ## Resultado
 
 - Decisión de Gonzalo: sin modo ni botón; mantener apretado (dedo o mouse, 300 ms) y arrastrar, también a otro grupo. Tocar sigue abriendo el sobre.
-- Qué se hizo: `api.reorder_envelopes`, `useReorderEnvelopes` (optimista) y `EnvelopeBoard` (dnd-kit). Los grupos no se reordenan todavía.
+- Qué se hizo: `api.reorder_envelopes`, `useReorderEnvelopes` (optimista) y `EnvelopeBoard` (dnd-kit). Ajuste del QA: los grupos también se mueven manteniendo apretado su nombre (`api.reorder_envelope_groups`).

@@ -337,7 +337,7 @@ Reglas:
 - **Fecha:** 2026-10-19 · **Estado:** Firme
 - **Revisa:** D-037 (punto 2) y D-041.
 - **Decisión:**
-  1. **Ordenar sobres (Finan-036):** sin modo ni botón. Se mantiene apretado un sobre (dedo o mouse, 300 ms) y se arrastra, también a otro grupo. Un toque sigue abriendo el sobre. Se guarda con `api.reorder_envelopes` (`sort_order` y `group_id`).
+  1. **Ordenar sobres (Finan-036):** sin modo ni botón. Se mantiene apretado un sobre (dedo o mouse, 300 ms) y se arrastra, también a otro grupo. Un toque sigue abriendo el sobre. Se guarda con `api.reorder_envelopes` (`sort_order` y `group_id`). Los grupos se mueven igual, manteniendo apretado su nombre (`api.reorder_envelope_groups`).
   2. **Una cuenta, varias metas (Finan-037):** lo que lleva una meta ligada ya no es el saldo completo de la cuenta. Cada meta tiene un monto **asignado** en la cuenta, que son apartados con `account_id` igual a la cuenta. Una meta por cuenta **recibe el resto** (`goals.takes_remainder`); si ninguna lo recibe, sobra un monto **sin asignar**. Lo asignado no pasa del saldo.
   3. Depositar o retirar en una cuenta compartida asigna o desasigna a esa meta en la misma operación (`api.goal_transfer`).
   4. Las metas que ya tenían cuenta pasan a "recibir el resto". Así una cuenta con una sola meta se ve igual, y se corrige la doble suma cuando había apartados en la misma cuenta.
