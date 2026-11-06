@@ -25,7 +25,8 @@ Gonzalo quiere sacar sus gastos mensuales a un Excel. Es el primer paso del info
   4. **Cuotas:** las compras en cuotas que se facturan en el mes y lo que queda por pagar.
 - "Salió" se calcula igual que en Movimientos: una compra en cuotas cuenta solo con la cuota del mes.
 - Las fechas y los montos quedan como números de Excel con formato, para que se puedan sumar y filtrar.
-- SheetJS se carga solo al presionar el botón (D-046).
+- La librería (write-excel-file) se carga solo al presionar el botón (D-046).
+- **Estilos (2026-11-06, pedido de Gonzalo):** título con el color de la app, encabezados morados, bordes, filas alternadas, total destacado, montos en verde (entra) o rojo (sale o se pasó), encabezado fijo al desplazarse y sin la cuadrícula gris.
 
 ## Criterios de aceptación
 

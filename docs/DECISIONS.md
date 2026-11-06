@@ -378,11 +378,11 @@ Reglas:
   3. **Home, tarjeta "Créditos":** lo que debes, el cupo disponible, el cupo usado de cada tarjeta y un gráfico de barras de las cuotas que se facturan los próximos 6 meses. Es una sola serie, sin leyenda, y solo rotula el mes actual y el mayor.
   4. **Cuentas:** la tarjeta queda solo en la lista, con "Debes $X". Su cupo, sus cuotas y Pagar están en el sobre de tarjeta.
 
-### D-046 — Excel generado en el dispositivo con SheetJS
+### D-046 — Excel generado en el dispositivo
 - **Fecha:** 2026-11-06 · **Estado:** Firme
 - **Decisión:**
   1. **El Excel se arma en el dispositivo** con los datos que la app ya lee. No hay endpoint de exportación ni archivos en el servidor, y el costo sigue en USD 0.
-  2. **SheetJS** (Apache-2.0) se instala desde `cdn.sheetjs.com` (0.20.3), porque la versión de npm (0.18.5) está abandonada y tiene vulnerabilidades conocidas. Se carga con `import()` solo al exportar, así que la app no pesa más al abrir.
-  3. **El mismo generador** sirve después para el informe de cartola (Finan-039): SheetJS también lee .xls, .xlsx y .csv.
+  2. **write-excel-file** (MIT, una sola dependencia) escribe el archivo con estilos: encabezado con el color de la app, bordes, filas alternadas, totales destacados y montos en verde o rojo. SheetJS se probó primero, pero su versión gratuita no escribe estilos y la de npm (0.18.5) está abandonada y con vulnerabilidades. La librería se carga con `import()` solo al exportar.
+  3. **Leer cartolas** (Finan-039) es otra pieza: Excel o CSV con un lector aparte (por definir; los bancos todavía entregan .xls antiguo) y PDF con pdf.js.
   4. **El PDF de la cartola** (BancoEstado lo entrega con clave) se abre en el dispositivo con pdf.js. La clave se pide en el momento y no se guarda ni se envía. Mandarla al servidor, aunque sea hasheada, no serviría: con un hash no se descifra el PDF, y el servidor tendría que recibir la cartola completa.
 
