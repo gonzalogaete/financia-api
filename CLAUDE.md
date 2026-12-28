@@ -31,7 +31,7 @@ Logins y accesos, tokens, el CRUD, los cálculos de negocio y la API que consume
 4. Dinero en `bigint` de unidad mínima (CLP 0, USD 2, UF 4 decimales); tasas en `numeric(14,4)`. Nunca `float`.
 5. Funciones `security definer` siempre con `set search_path = ''`.
 6. Toda tabla o función nueva lleva su prueba de aislamiento (`supabase/scripts/rls-smoke.mjs`, `npm run test:rls`; desde Finan-009, pgTAP en `supabase/tests/`).
-7. Migraciones: nunca se edita una ya aplicada; se crea con `supabase migration new`. **Solo se aplican en dev** (`tftxngfkzevgaejtxcte`). Producción (`lityigwgckenirueblao`) solo con confirmación explícita de Gonzalo.
+7. Migraciones: nunca se edita una ya aplicada; se crea con `supabase migration new`. **Solo se aplican en dev** (`<ref-dev>`). Producción (`<ref-prod>`) solo con confirmación explícita de Gonzalo.
 8. Antes de cada `config push`, revisar `config diff`.
 9. Secretos solo en `.env` local o en secrets de Supabase o de CI; nunca impresos, nunca en git.
 

@@ -10,8 +10,8 @@ _Última actualización: 2026-10-07_
 
 | Quién | Rol | Dispositivos | Ingreso |
 |---|---|---|---|
-| Gonzalo | Desarrollador, owner del hogar, data owner | PC Windows, iPhone 15 | Sueldo con **día de pago variable** |
-| Ayleen (esposa de Gonzalo) | Miembro del hogar | PC Windows, iPhone 13 | Sueldo el **último día hábil del mes** |
+| Gonzalo | Desarrollador, owner del hogar, data owner | PC Windows, iPhone | Sueldo mensual |
+| Su pareja | Miembro del hogar | PC Windows, iPhone | Sueldo mensual, en otra fecha |
 
 - **Hoy:** un solo hogar con 2 usuarios.
 - **Después:** familiares que quieran probarla, cada uno en **su propio hogar** (mezcla de iPhone y Android). Entre hogares no puede haber ningún cruce de información.
@@ -27,13 +27,7 @@ _Última actualización: 2026-10-07_
 
 ## Cuentas bancarias
 
-| Banco | Producto | Estado |
-|---|---|---|
-| BancoEstado | Débito (CuentaRUT) | Activa |
-| Santander | Débito | Activa |
-| Banco de Chile | Débito | Activa |
-| Santander | Tarjeta de crédito | Futuro |
-| Banco de Chile | Tarjeta de crédito | Futuro |
+Cuentas de débito y tarjetas de crédito en bancos chilenos (cualquier institución del registro de la CMF).
 
 Las tarjetas de crédito todavía no existen: el Sprint 5 se activa cuando las tengan. Lo que ya está acordado para cuando lleguen:
 - **Fecha de facturación (cierre):** las compras hasta esa fecha entran al estado de cuenta.
@@ -46,18 +40,18 @@ Las tarjetas de crédito todavía no existen: el Sprint 5 se activa cuando las t
 |---|---|---|---|
 | **API CMF** (`api.cmfchile.cl`) | UF y dólar diarios | Key obtenida y **verificada el 2026-10-07** (UF $41.114,54 · USD $967,79) | Devuelve los valores como texto con formato chileno (`"41.114,54"`). La UF se publica por adelantado hasta el día 9 del mes siguiente. **Una key inválida responde HTTP 421** (no 401). |
 | mindicador.cl | Respaldo de tasas | Sin configurar | Gratis, sin key |
-| Supabase | Backend completo | Org "gonzalogaete dev" (Free). Proyectos `financia-dev` (`tftxngfkzevgaejtxcte`) y `financia-prod` (`lityigwgckenirueblao`) en `sa-east-1`, Postgres 17. `CMF_API_KEY` cargada como secret en ambos. Se usan las keys nuevas (publishable/secret) | En el plan gratis los proyectos se **pausan tras 7 días sin uso**: dev puede pausarse, prod se usa a diario |
+| Supabase | Backend completo | Org "gonzalogaete dev" (Free). Proyectos `financia-dev` (`<ref-dev>`) y `financia-prod` (`<ref-prod>`) en `sa-east-1`, Postgres 17. `CMF_API_KEY` cargada como secret en ambos. Se usan las keys nuevas (publishable/secret) | En el plan gratis los proyectos se **pausan tras 7 días sin uso**: dev puede pausarse, prod se usa a diario |
 | Google Cloud (OAuth) | Login con Google | Proyecto `financia-data-lake` (el nombre es solo por costumbre; se usa **únicamente para el login**). Facturación **desvinculada** y saldo en $0, confirmado por Gonzalo el 2026-10-08. Cliente OAuth web `869044721476-…` creado (redirects a los callbacks de dev y prod; origen `localhost:5173`); credenciales en `.env`. **Google activo en Supabase dev y prod** (2026-10-08) | Gratis. Los scopes básicos (`openid email profile`) no requieren verificación de Google |
 | Gmail + Apps Script | Ingesta de correos de compra | Por diseñar | Gratis. Cada usuario instala el script en su cuenta. **Pendiente: confirmar que los 3 bancos envían un correo por compra** y conseguir ejemplos con datos tapados |
-| Cloudflare Pages | Hosting de la PWA | Proyecto `financia` → `financia-bp3.pages.dev` (cuenta `bebbff9b…`). Deploy desde GitHub Actions con un API token (permiso Pages: Edit), guardado como secret de GitHub y en `.env` | El conector de Cloudflare de Claude requiere autorización en claude.ai si se quiere que el agente lo opere |
+| Cloudflare Pages | Hosting de la PWA | Proyecto `financia` → `<url-prod>`. Deploy desde GitHub Actions con un API token (permiso Pages: Edit), guardado como secret de GitHub y en `.env` | El conector de Cloudflare de Claude requiere autorización en claude.ai si se quiere que el agente lo opere |
 | GitHub | Repositorio | Pendiente de `gh auth login` | Cuenta personal de Gonzalo, repo privado |
 
 ## Entornos
 
 | Entorno | Rama | Supabase | URL |
 |---|---|---|---|
-| dev | `develop` | `financia-dev` · https://tftxngfkzevgaejtxcte.supabase.co | **https://develop.financia-bp3.pages.dev** |
-| prod | `main` | `financia-prod` · https://lityigwgckenirueblao.supabase.co | **https://financia-bp3.pages.dev** (sin deploy hasta el primer merge a `main`) |
+| dev | `develop` | `financia-dev` · https://<ref-dev>.supabase.co | **<url-develop>** |
+| prod | `main` | `financia-prod` · https://<ref-prod>.supabase.co | **<url-prod>** (sin deploy hasta el primer merge a `main`) |
 
 Ambas bases tienen la migración base (Finan-008) y Google activo en Auth. El deploy es automático desde CI (D-020).
 
@@ -76,5 +70,5 @@ Ambas bases tienen la migración base (Finan-008) y Google activo en Auth. El de
 ## Pendientes de negocio
 
 - [ ] Nombre definitivo de la app (decide también su esposa)
-- [ ] Revisar si BancoEstado, Santander y Banco de Chile mandan correo por compra y conseguir ejemplos
+- [ ] Revisar qué bancos mandan correo por compra y conseguir ejemplos
 - [ ] Definir el día de inicio del ciclo de presupuesto (propuesta: día 1, con ventana de 5 días para los sueldos de fin de mes)

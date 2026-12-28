@@ -9,11 +9,21 @@
 //   $env:SUPABASE_SECRET_KEY=($k | ? type -eq 'secret')[0].api_key
 //   npm run test:rls
 
+import { readFileSync } from 'node:fs'
+
+// El ref de producción se lee de config.toml ([remotes.production]); sin él, el script no corre.
+const prodRef = readFileSync(new URL('../config.toml', import.meta.url), 'utf8').match(
+  /\[remotes\.production\]\s+project_id\s*=\s*"([a-z0-9]{20})"/,
+)?.[1]
+
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: pub, SUPABASE_SECRET_KEY: secret } = process.env
 if (!url || !pub || !secret) {
   console.error('Faltan SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY o SUPABASE_SECRET_KEY')
   process.exitCode = 2
-} else if (url.includes('lityigwgckenirueblao')) {
+} else if (!prodRef) {
+  console.error('No se encontró el ref de producción en supabase/config.toml; no se corre.')
+  process.exitCode = 2
+} else if (url.includes(prodRef)) {
   console.error('Este script no se corre contra producción.')
   process.exitCode = 2
 } else {

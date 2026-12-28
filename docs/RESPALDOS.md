@@ -19,7 +19,7 @@ punto en el tiempo, así que hay un respaldo semanal propio (`.github/workflows/
 En GitHub → financia-api → Settings → Secrets and variables → Actions → New repository secret:
 
 1. **`PROD_DB_URL`**: Supabase → proyecto de prod → **Connect** → **Session pooler**. Copia la URI
-   (`postgresql://postgres.lityigwgckenirueblao:[YOUR-PASSWORD]@aws-…pooler.supabase.com:5432/postgres`)
+   (`postgresql://postgres.<ref-prod>:[YOUR-PASSWORD]@aws-…pooler.supabase.com:5432/postgres`)
    y reemplaza `[YOUR-PASSWORD]` por la clave de la base. Debe ser el *pooler* porque los runners
    de GitHub no tienen IPv6.
 2. **`BACKUP_PASSPHRASE`**: una frase larga (20 caracteres o más) que **solo tú** guardas, por

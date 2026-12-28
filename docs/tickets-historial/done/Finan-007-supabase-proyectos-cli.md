@@ -32,8 +32,8 @@ Crear los proyectos `financia-dev` y `financia-prod` (región São Paulo, la má
 ## Resultado
 
 - **Proyectos** (organización "gonzalogaete dev", plan Free, `sa-east-1`, Postgres 17), creados con el CLI **sin `--size`**, para que tomen el cómputo por defecto del plan gratis:
-  - `financia-dev` → ref `tftxngfkzevgaejtxcte`
-  - `financia-prod` → ref `lityigwgckenirueblao`
+  - `financia-dev` → ref `<ref-dev>`
+  - `financia-prod` → ref `<ref-prod>`
 - **Contraseñas de la DB:** generadas con CSPRNG (32 caracteres) y guardadas solo en `financia/.env` (`SUPABASE_DB_PASSWORD_DEV/PROD`). Nunca se imprimieron.
 - **Keys:** se usan las nuevas (`sb_publishable_…` / `sb_secret_…`), no las legacy `anon` / `service_role`. En `.env` quedaron la URL y la publishable key de **dev**. La secret key no se guardó localmente (no hace falta todavía).
 - **Repo:** `supabase/config.toml` y `supabase/.gitignore` (de `supabase init`). CLI enlazado a dev. `supabase` CLI como devDependency de `app/` (versión fijada en el lockfile). Vite lee el `.env` de la raíz (`envDir: '..'`).
