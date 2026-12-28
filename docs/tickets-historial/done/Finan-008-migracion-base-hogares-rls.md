@@ -41,7 +41,7 @@ Primera migración con la base del multitenancy: `profiles`, `households`, `hous
   - Políticas: `profiles` (propio + quienes comparten hogar; edita solo el propio), `households` (leen los miembros si no está borrado; edita solo el owner), `household_members` (leen los miembros del hogar). Sin políticas de insert/delete: todo pasa por RPC.
 - **Prueba de humo** `supabase/scripts/rls-smoke.mjs`: crea 2 usuarios reales en dev, prueba la API REST como cada uno y limpia todo al final. Se niega a correr contra prod. **12/12 PASS:** perfil automático, creación de hogares, A no lee ni modifica el hogar de B, insert directo prohibido, A no puede unirse al hogar de B, A no ve el perfil de B, anónimo sin acceso, y el owner sí puede renombrar su hogar.
 - **Tipos regenerados:** `database.types.ts` incluye las 3 tablas y 4 funciones.
-- **Aplicación:** `supabase db push` **solo a dev** (`tftxngfkzevgaejtxcte`). **Prod sigue vacío**: se aplicará con confirmación de Gonzalo (AGENT.md §6).
+- **Aplicación:** `supabase db push` **solo a dev** (`<ref-dev>`). **Prod sigue vacío**: se aplicará con confirmación de Gonzalo (AGENT.md §6).
 - **Aprendizaje:** `supabase projects api-keys` devuelve la secret key **enmascarada** salvo con `--reveal`. Por eso los "5 caracteres" que se vieron en Finan-007 eran el prefijo público de la máscara, no una filtración.
 - **Archivos tocados:** `supabase/migrations/20261008041310_base_households_rls.sql`, `supabase/scripts/rls-smoke.mjs`, `app/src/lib/database.types.ts`, `.claude/{CLAUDE,TODO,LESSONS}.md`, `.claude/tickets/done/Finan-007-…md` (nota corregida).
 - **Commit:** `feat(Finan-008): perfiles, hogares y miembros con RLS (migración base)`.

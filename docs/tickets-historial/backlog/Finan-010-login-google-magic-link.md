@@ -38,7 +38,7 @@ Ya existe (Finan-008, aplicada en dev y prod): `profiles` (se crea sola al regis
 - [x] Proyecto en GCP con pantalla de consentimiento (scopes `openid email profile`) y cliente OAuth web — *hecho por Gonzalo el 2026-10-08*
 - [x] Proveedor Google activo en Supabase dev **y prod** — *Finan-004 (D-020)*
 - [ ] Solo Google: el registro y el acceso por correo quedan desactivados en dev y prod (verificado contra la API)
-- [ ] Login con Google funciona en local (`http://127.0.0.1:5173`) y en `develop.financia-bp3.pages.dev`
+- [ ] Login con Google funciona en local (`http://127.0.0.1:5173`) y en `<url-develop>`
 - [ ] Sin sesión, cualquier ruta lleva a `/login`; después del login se vuelve a donde se iba
 - [ ] Sin hogar → "Crea tu hogar" → queda como owner, con sus 4 grupos de sobres y su sobre personal (triggers de Finan-013)
 - [ ] La sesión persiste al recargar; "Cerrar sesión" vuelve a `/login` y limpia la caché
@@ -52,7 +52,7 @@ Ya existe (Finan-008, aplicada en dev y prod): `profiles` (se crea sola al regis
 3. Ver "Crea tu hogar" → crear "Nuestro hogar" → aparece el inicio provisorio con tu nombre y foto.
 4. Recargar la página: sigues dentro. Achicar la ventana: la navegación pasa de lateral a barra inferior.
 5. "Cerrar sesión" → vuelve a `/login`.
-6. (Opcional) Lo mismo en el iPhone, en `https://develop.financia-bp3.pages.dev` después del push.
+6. (Opcional) Lo mismo en el iPhone, en `<url-develop>` después del push.
 
 ## Notas técnicas
 

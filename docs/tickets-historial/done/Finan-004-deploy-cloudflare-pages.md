@@ -30,9 +30,9 @@ Conectar el repo a Cloudflare Pages: `main` → producción y `develop` → prev
 
 ## Resultado
 
-- **Proyecto Pages** `financia` creado por API con el token de Gonzalo, con rama de producción `main`. **Subdominio: `financia-bp3.pages.dev`** (`financia.pages.dev` ya estaba tomado).
-  - dev (rama `develop`): **https://develop.financia-bp3.pages.dev**
-  - prod (rama `main`): **https://financia-bp3.pages.dev**. Todavía no tiene deploy: se publica recién cuando se haga merge a `main`, con confirmación de Gonzalo.
+- **Proyecto Pages** `financia` creado por API con el token de Gonzalo, con rama de producción `main`. **Subdominio: `<url-prod>`** (`financia.pages.dev` ya estaba tomado).
+  - dev (rama `develop`): **<url-develop>**
+  - prod (rama `main`): **<url-prod>**. Todavía no tiene deploy: se publica recién cuando se haga merge a `main`, con confirmación de Gonzalo.
 - **Pipeline:** job `deploy` en `ci.yml` (`needs: app`, solo en push a `develop` o `main`, `concurrency` por rama sin cancelar deploys en curso, permisos `contents: read` y `deployments: write`). El build usa las variables públicas según la rama y el deploy usa `cloudflare/wrangler-action@v3`.
 - **GitHub:** secret `CLOUDFLARE_API_TOKEN`; variables `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PAGES_PROJECT`, `SUPABASE_URL_DEV/PROD` y `SUPABASE_PUBLISHABLE_KEY_DEV/PROD`.
 - **SPA:** sin `404.html`, Pages sirve `index.html` en cualquier ruta (verificado: `/ruta/que/no/existe` → 200). No se usa `_redirects`, que con `/* /index.html` genera loops.
@@ -42,4 +42,4 @@ Conectar el repo a Cloudflare Pages: `main` → producción y `develop` → prev
 - **Archivos tocados:** `.github/workflows/ci.yml`, `app/public/_headers`, `app/public/robots.txt`, `supabase/config.toml`, `.claude/{DECISIONS,CONTEXT,CLAUDE,TODO}.md`, `.claude/tickets/backlog/Finan-010-…md`.
 - **Commit:** `feat(Finan-004): deploy a Cloudflare Pages desde CI, headers de seguridad y auth por entorno`.
 - **Cómo se verificó:** deploy manual previo a `develop` con wrangler → `/`, `/dev/ui` y una ruta inexistente responden 200; los 7 headers presentes; 0 scripts inline (la CSP no rompe la app); Cloudflare no inyecta nada. El deploy automático se confirma con el run de CI de este commit.
-- **Post-commit:** el primer run (`37728783828`) falló en `Deploy` porque el secret `CLOUDFLARE_API_TOKEN` estaba vacío (L-008). Se recargó desde `.env` y `gh run rerun --failed` terminó en **success**: deploy publicado en `develop.financia-bp3.pages.dev`. Pendiente menor: fijar `wranglerVersion` en el workflow (el action instala wrangler 3.90 por defecto).
+- **Post-commit:** el primer run (`37728783828`) falló en `Deploy` porque el secret `CLOUDFLARE_API_TOKEN` estaba vacío (L-008). Se recargó desde `.env` y `gh run rerun --failed` terminó en **success**: deploy publicado en `<url-develop>`. Pendiente menor: fijar `wranglerVersion` en el workflow (el action instala wrangler 3.90 por defecto).

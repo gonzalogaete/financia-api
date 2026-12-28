@@ -128,7 +128,7 @@ Reglas:
 - **Fecha:** 2026-10-08 · **Estado:** Firme
 - **Revisa:** el mecanismo de deploy de D-013 (Cloudflare Pages sigue siendo el hosting).
 - **Decisión:**
-  1. El proyecto de Pages `financia` (subdominio `financia-bp3.pages.dev`, porque `financia` ya estaba tomado) es de tipo *Direct Upload*. El job `deploy` de `ci.yml` construye y publica con `wrangler pages deploy`, solo si el job `app` pasó: `develop` → `develop.financia-bp3.pages.dev` (Supabase dev) y `main` → `financia-bp3.pages.dev` (Supabase prod).
+  1. El proyecto de Pages `financia` (subdominio `<url-prod>`, porque `financia` ya estaba tomado) es de tipo *Direct Upload*. El job `deploy` de `ci.yml` construye y publica con `wrangler pages deploy`, solo si el job `app` pasó: `develop` → `<url-develop>` (Supabase dev) y `main` → `<url-prod>` (Supabase prod).
   2. Las variables públicas del build (`SUPABASE_URL_*`, `SUPABASE_PUBLISHABLE_KEY_*`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PAGES_PROJECT`) son **variables** de GitHub Actions. El único **secret** es `CLOUDFLARE_API_TOKEN`.
   3. La configuración de Auth de Supabase vive en `supabase/config.toml` y se aplica con `supabase config push`: la base es dev y `[remotes.production]` define los overrides de prod. Los secretos se leen con `env(...)` desde `financia/.env`. **Siempre se revisa `config diff` antes de un push**, porque el push compara toda la sección y puede debilitar valores remotos.
 - **Alternativas:** integración Git nativa de Cloudflare (descartada: no se puede usar con un proyecto creado por API, y deja el build fuera del CI); configurar Auth a mano en el dashboard (descartado: no queda versionado y no es reproducible).
@@ -289,7 +289,7 @@ Reglas:
 ### D-037 — Capa 4: Ahorros con metas, apartados y pozo del Hogar
 - **Fecha:** 2026-10-13 · **Estado:** Firme
 - **Revisa:** D-035 (punto 7). Tablas canónicas `goals` y `goal_contributions`, adaptadas.
-- **Contexto (Gonzalo):** ahorra en Fintual con aportes mensuales que salen de su ingreso; para el viaje de marzo con Ayleen cada uno junta dinero en sus cuentas, mezclado con todo, o lo juntan en un monto común sabiendo cuánto puso cada uno; a veces no hay objetivo, "ahorramos lo más que podemos".
+- **Contexto (Gonzalo):** un miembro ahorra en una cuenta de inversión con aportes mensuales que salen de su ingreso; para una meta común (por ejemplo, un viaje) cada uno junta dinero en sus cuentas, mezclado con todo, o lo juntan en un monto común sabiendo cuánto puso cada uno; a veces no hay objetivo, "ahorramos lo más que podemos".
 - **Decisión:**
   1. Una meta vive en un espacio. Nombre obligatorio; **objetivo opcional** en CLP o UF (convertido con la UF de hoy); fecha opcional; "cuánto destino al mes" en CLP.
   2. **Lo que llevas** = saldo de la **cuenta ligada** (opcional; p. ej. Fintual, que se alimenta con transferencias) + lo **apartado**.

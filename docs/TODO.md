@@ -60,7 +60,7 @@ Objetivo: Gonzalo y Ayleen **instalan la app en sus iPhones y PCs** y empiezan a
 | Finan-001 | Repositorio git y publicación en GitHub | ✅ done (2026-10-08) |
 | Finan-002 | Scaffold de la PWA (Vite + React + TS) | ✅ done (2026-10-08) |
 | Finan-003 | CI en GitHub Actions (lint, typecheck, test, build) | ✅ done (2026-10-08) |
-| Finan-004 | Deploy en Cloudflare Pages (dev y prod) | ✅ done (2026-10-08) · dev: develop.financia-bp3.pages.dev |
+| Finan-004 | Deploy en Cloudflare Pages (dev y prod) | ✅ done (2026-10-08) · dev: <url-develop> |
 | Finan-006 | Design tokens y componentes base desde la maqueta v1 | ✅ done (2026-10-08) |
 | Finan-007 | Proyectos Supabase dev/prod + CLI + tipos generados | ✅ done (2026-10-08) |
 | Finan-008 | Migración base: perfiles, hogares, miembros y RLS | ✅ done (2026-10-08) · aplicada en dev y prod |
